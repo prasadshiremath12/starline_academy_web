@@ -1118,9 +1118,12 @@ service cloud.firestore {
     // =========================================================================
     // GOOGLE DRIVE OAUTH CLIENT ID (Paste from Google Cloud Console)
     // =========================================================================
-    const GOOGLE_DRIVE_CLIENT_ID = '';
+    const GOOGLE_DRIVE_CLIENT_ID = 'PASTE_YOUR_OAUTH_CLIENT_ID_HERE.apps.googleusercontent.com';
     const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
     const GDRIVE_FOLDER_NAME = 'Starline Academy Tournaments';
+
+    // Permanent GitHub Pages URL for Starline Academy QR Codes
+    const PERMANENT_ACADEMY_URL = 'https://prasadshiremath12.github.io/starline_academy_web/';
 
     let gdriveAccessToken = null;
     let gdriveTokenClient = null;
@@ -1161,8 +1164,11 @@ service cloud.firestore {
     let qrDestinationMode = 'live';
     let confirmCallback = null;
     function getQrTargetUrl() {
-      const url = new URL(window.location.href);
-      // Strip transient hash/query params so the base academy URL never changes
+      const baseHref = window.location.protocol.startsWith('http') && !window.location.hostname.includes('localhost') && !window.location.hostname.includes('127.0.0.1') && !window.location.hostname.includes('usercontent')
+        ? window.location.href
+        : PERMANENT_ACADEMY_URL;
+      const url = new URL(baseHref);
+      // Strip transient hash/query params so the permanent academy URL never changes
       url.hash = '';
       url.search = '';
       if (qrDestinationMode === 'register') {
@@ -1759,6 +1765,7 @@ service cloud.firestore {
         : `${playerName} (ID: ${playerId}) registered for ${format} — ${category}.`;
       document.getElementById('reg-success-summary').textContent = summaryText;
 
+      scheduleDriveAutoSync();
       showToast('Player registered & synced!');
       if (window.lucide) lucide.createIcons();
     }
@@ -2482,6 +2489,7 @@ service cloud.firestore {
           updateHeaderAndStats();
           renderAdminRoster();
         }
+        scheduleDriveAutoSync();
         showToast('Entry removed.');
       });
     }
@@ -2496,6 +2504,7 @@ service cloud.firestore {
           updateHeaderAndStats();
           renderAdminMatches();
         }
+        scheduleDriveAutoSync();
         showToast('Match deleted.');
       });
     }
@@ -2555,6 +2564,7 @@ service cloud.firestore {
           renderAdminMatches();
         }
 
+        scheduleDriveAutoSync();
         showToast(`Generated ${generated.length} Round 1 matches across all formats!`);
       };
 
@@ -2630,6 +2640,7 @@ service cloud.firestore {
         renderAdminMatches();
       }
 
+      scheduleDriveAutoSync();
       showToast(`Created ${createdMatches.length} matches for Round ${currentMaxRound + 1}!`);
     }
 
@@ -2779,6 +2790,7 @@ service cloud.firestore {
       }
 
       closeScoreModal();
+      scheduleDriveAutoSync();
       showToast(markCompleted ? 'Match completed & winner announced!' : 'Live score saved.');
     }
 
@@ -2897,6 +2909,7 @@ service cloud.firestore {
         showToast('Custom match created!');
       }
 
+      scheduleDriveAutoSync();
       closeCustomMatchModal();
     }
 
@@ -2925,6 +2938,7 @@ service cloud.firestore {
         state.settings = nextSettings;
         updateHeaderAndStats();
       }
+      scheduleDriveAutoSync();
       showToast('Tournament rules & settings saved!');
     }
 
@@ -3197,64 +3211,6 @@ service cloud.firestore {
       });
       downloadCsvFile('starline-academy-results.csv', [headers, ...rows]);
       showToast('Exported match results CSV!');
-    }
-
-    function getRegistrationUrl() {
-      const url = new URL(window.location.href);
-      url.searchParams.set('register', 'true');
-      return url.toString();
-    }
-
-    function openQrModal() {
-      const modal = document.getElementById('qr-modal');
-      const container = document.getElementById('qrcode-container');
-      const urlText = document.getElementById('qr-url-display');
-      const regUrl = getRegistrationUrl();
-
-      urlText.textContent = regUrl;
-      container.innerHTML = '';
-
-      if (window.QRCode) {
-        qrCodeInstance = new QRCode(container, {
-          text: regUrl,
-          width: 210,
-          height: 210,
-          colorDark: '#0f172a',
-          colorLight: '#ffffff',
-          correctLevel: QRCode.CorrectLevel.H
-        });
-      }
-
-      modal.classList.remove('hidden');
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function closeQrModal() {
-      document.getElementById('qr-modal').classList.add('hidden');
-    }
-
-    function downloadQrImage() {
-      const canvas = document.querySelector('#qrcode-container canvas');
-      if (!canvas) {
-        showToast('QR image not ready yet.', 'error');
-        return;
-      }
-      const link = document.createElement('a');
-      link.download = 'starline-academy-registration-qr.png';
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      showToast('QR Poster PNG downloaded!');
-    }
-
-    function copyQrLink() {
-      const regUrl = getRegistrationUrl();
-      const tempInput = document.createElement('input');
-      tempInput.value = regUrl;
-      document.body.appendChild(tempInput);
-      tempInput.select();
-      document.execCommand('copy');
-      document.body.removeChild(tempInput);
-      showToast('Registration link copied to clipboard!');
     }
 
     function openConfirmModal(title, message, onConfirm) {
