@@ -1,0 +1,2940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Starline Academy — Badminton Tournament Manager & Live Scoreboard</title>
+  
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- QRCode.js for crisp dynamic QR code generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Firebase Modular SDK (v11.6.1) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      collection,
+      runTransaction
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__FIREBASE_SDK__ = {
+      initializeApp,
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged,
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      collection,
+      runTransaction
+    };
+    window.dispatchEvent(new Event('firebase-sdk-ready'));
+  </script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            court: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              200: '#a7f3d0',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    h1, h2, h3, .font-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .court-pattern {
+      background-image: 
+        linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    .match-card-hover {
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .match-card-hover:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.08);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #qr-print-area, #qr-print-area * {
+        visibility: visible;
+      }
+      #qr-print-area {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        padding: 2rem;
+        background: white !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-court-600 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-lg border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16 gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('dashboard')">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-court-500 to-court-700 flex items-center justify-center shadow-md shadow-court-900/40 shrink-0">
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 18a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>
+              <path d="M9.5 18.5 5 5l5 3 2-5 2 5 5-3-4.5 13.5"/>
+              <path d="M7.5 12h9"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-display font-extrabold text-lg tracking-tight text-white">Starline Academy</span>
+              <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-court-500/20 text-court-200 border border-court-500/30">LIVE ARENA</span>
+            </div>
+            <p class="text-xs text-slate-400 hidden sm:block" id="header-tournament-name">Starline Championship Open 2026</p>
+          </div>
+        </div>
+
+        <!-- Primary Navigation Tabs -->
+        <nav class="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/70 overflow-x-auto">
+          <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+            <i data-lucide="trophy" class="w-4 h-4"></i>
+            <span>Live Board</span>
+          </button>
+          <button onclick="switchTab('players')" id="nav-players" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            <span>Player Scores</span>
+          </button>
+          <button onclick="switchTab('register')" id="nav-register" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>Register</span>
+          </button>
+          <button onclick="switchTab('admin')" id="nav-admin" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>Organizer</span>
+            <span id="admin-lock-badge" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          </button>
+        </nav>
+
+        <!-- Quick QR Button -->
+        <button onclick="openQrModal()" class="flex items-center gap-1.5 bg-court-600 hover:bg-court-500 active:scale-95 text-white px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shadow-sm shrink-0" title="Show Registration QR Code">
+          <i data-lucide="qr-code" class="w-4 h-4"></i>
+          <span class="hidden md:inline">QR Code</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero / Tournament Summary Bar -->
+  <section class="bg-gradient-to-r from-slate-900 via-court-900 to-slate-900 text-white court-pattern border-b border-court-800/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+      <!-- Firebase Setup Guide Banner (Shown until you paste your FIREBASE_CONFIG) -->
+      <div id="firebase-setup-banner" class="hidden mb-6 bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 text-slate-900 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div class="space-y-1.5">
+            <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-amber-200/80 text-amber-950 text-[11px] font-extrabold uppercase">
+              <i data-lucide="database" class="w-3.5 h-3.5"></i>
+              <span>Preview Mode (Paste your FIREBASE_CONFIG in index.html to go live)</span>
+            </div>
+            <h2 class="text-base font-extrabold text-slate-900">Connect Firebase Auth & Firestore for Starline Academy</h2>
+            <p class="text-xs text-slate-700 max-w-3xl">
+              Search for <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono font-bold">PASTE YOUR FIREBASE CONFIG HERE</code> in <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono">index.html</code> and paste the <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono">firebaseConfig</code> values from Firebase Console.
+            </p>
+          </div>
+          <button onclick="toggleFirestoreRulesBox()" class="shrink-0 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">
+            View Firestore Rules
+          </button>
+        </div>
+        <div id="firestore-rules-box" class="hidden mt-4 bg-slate-950 text-emerald-300 p-4 rounded-xl font-mono text-[11px] overflow-x-auto">
+<pre>rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /artifacts/{appId}/public/data/{colName}/{docId} {
+      allow read: if true;
+      allow create: if colName == 'entries' &&
+        request.resource.data.keys().hasAll(['format', 'category', 'playerName', 'playerAge']);
+      allow create, update: if colName == 'tournament' && docId == 'config';
+      allow write, delete: if request.auth != null;
+    }
+  }
+}</pre>
+        </div>
+      </div>
+
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm text-court-200 text-xs font-semibold mb-3 border border-white/10">
+            <span class="w-2 h-2 rounded-full bg-court-400 animate-pulse"></span>
+            <span id="hero-rules-badge">Best of 3 Sets • 15 Pts (Deuce Cap 21)</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white" id="hero-title">Starline Championship Open 2026</h1>
+          <p class="text-slate-300 text-sm mt-1 max-w-2xl">Scan the QR code to register for Singles, Doubles, or Mixed Doubles. Best of 3 sets (15 pts, extendable to 21 on tie). Follow live court scores, round winners, and player standings.</p>
+        </div>
+
+        <!-- Quick Stats Pills -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
+          <div class="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-3">
+            <div class="text-xs text-court-200 font-medium">Entries</div>
+            <div class="text-2xl font-extrabold text-white mt-0.5" id="stat-total-entries">0</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-3">
+            <div class="text-xs text-court-200 font-medium">Matches</div>
+            <div class="text-2xl font-extrabold text-white mt-0.5" id="stat-total-matches">0</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-3">
+            <div class="text-xs text-court-200 font-medium">Completed</div>
+            <div class="text-2xl font-extrabold text-court-300 mt-0.5" id="stat-completed-matches">0</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-3">
+            <div class="text-xs text-court-200 font-medium">Active Round</div>
+            <div class="text-2xl font-extrabold text-amber-300 mt-0.5" id="stat-active-round">R1</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Court Status Strip -->
+      <div class="mt-6 pt-5 border-t border-white/10">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-court-300 flex items-center gap-1.5">
+            <i data-lucide="radio" class="w-3.5 h-3.5 text-rose-400"></i>
+            <span>Live Arena Court Status</span>
+          </span>
+          <span class="text-[11px] text-slate-400">Courts 1 – 4</span>
+        </div>
+        <div id="live-courts-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: LIVE TOURNAMENT DASHBOARD / BRACKET VIEW                      -->
+    <!-- ===================================================================== -->
+    <div id="view-dashboard" class="space-y-6">
+      
+      <!-- Latest Announced Winners Banner -->
+      <div id="winners-spotlight" class="hidden bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shadow-sm">
+              <i data-lucide="award" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="font-bold text-slate-900 text-sm sm:text-base">Official Announced Round Winners</h2>
+              <p class="text-xs text-slate-600">Verified match results advancing through the tournament</p>
+            </div>
+          </div>
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">Live Feed</span>
+        </div>
+        <div id="winners-ticker-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Filter Bar for Matches -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">Format:</span>
+          <button onclick="setDashboardFilter('format', 'ALL')" data-filter-format="ALL" class="dash-format-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-court-600 text-white transition">All Formats</button>
+          <button onclick="setDashboardFilter('format', 'Singles')" data-filter-format="Singles" class="dash-format-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Singles</button>
+          <button onclick="setDashboardFilter('format', 'Doubles')" data-filter-format="Doubles" class="dash-format-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Doubles</button>
+          <button onclick="setDashboardFilter('format', 'Mixed Doubles')" data-filter-format="Mixed Doubles" class="dash-format-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Mixed Doubles</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="dash-category-filter" onchange="setDashboardFilter('category', this.value)" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-court-500">
+            <option value="ALL">All Categories</option>
+            <option value="Under-15">Under-15</option>
+            <option value="Under-19">Under-19</option>
+            <option value="Open / Adults">Open / Adults</option>
+            <option value="Veterans 35+">Veterans 35+</option>
+          </select>
+
+          <select id="dash-round-filter" onchange="setDashboardFilter('round', this.value)" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-court-500">
+            <option value="ALL">All Rounds</option>
+          </select>
+
+          <!-- View Toggle: Match Cards vs Bracket Tree -->
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button onclick="setDashboardViewMode('cards')" id="view-mode-cards" class="px-3 py-1 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition">
+              Match Cards
+            </button>
+            <button onclick="setDashboardViewMode('bracket')" id="view-mode-bracket" class="px-3 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+              Bracket Tree
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rounds & Matchups Container -->
+      <div id="dashboard-rounds-container" class="space-y-8">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Interactive Knockout Bracket Tree View -->
+      <div id="dashboard-bracket-container" class="hidden bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-sm overflow-x-auto">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: PLAYER / TEAM SCORE SHOWCASE & LEADERBOARD                    -->
+    <!-- ===================================================================== -->
+    <div id="view-players" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">Player & Team Score Showcase</h2>
+            <p class="text-sm text-slate-500 mt-0.5">Click any player/team row to view their match history & win rate, or compare two players head-to-head.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openH2HModal()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition">
+              <i data-lucide="git-compare" class="w-3.5 h-3.5 text-court-400"></i>
+              <span>Compare H2H</span>
+            </button>
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="player-search-input" oninput="renderPlayerShowcase()" placeholder="Search player or partner..." class="pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-court-500 w-48 sm:w-56">
+            </div>
+            <select id="player-format-filter" onchange="renderPlayerShowcase()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-court-500">
+              <option value="ALL">All Formats</option>
+              <option value="Singles">Singles</option>
+              <option value="Doubles">Doubles</option>
+              <option value="Mixed Doubles">Mixed Doubles</option>
+            </select>
+            <select id="player-category-filter" onchange="renderPlayerShowcase()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-court-500">
+              <option value="ALL">All Categories</option>
+              <option value="Under-15">Under-15</option>
+              <option value="Under-19">Under-19</option>
+              <option value="Open / Adults">Open / Adults</option>
+              <option value="Veterans 35+">Veterans 35+</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Responsive Leaderboard Table -->
+        <div class="overflow-x-auto mt-4">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/70">
+                <th class="py-3 px-4 rounded-tl-xl">Rank</th>
+                <th class="py-3 px-4">Player / Team</th>
+                <th class="py-3 px-4">Format & Category</th>
+                <th class="py-3 px-4 text-center">Round Reached</th>
+                <th class="py-3 px-4 text-center">Played</th>
+                <th class="py-3 px-4 text-center">W - L</th>
+                <th class="py-3 px-4">Match Set Scores</th>
+                <th class="py-3 px-4 text-right rounded-tr-xl">Total Pts</th>
+              </tr>
+            </thead>
+            <tbody id="player-showcase-tbody" class="divide-y divide-slate-100 text-sm">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: PLAYER REGISTRATION FORM (QR DESTINATION)                     -->
+    <!-- ===================================================================== -->
+    <div id="view-register" class="hidden">
+      <div class="max-w-2xl mx-auto">
+        <div id="qr-arrival-banner" class="hidden mb-5 bg-court-50 border border-court-200 rounded-2xl p-4 flex items-center gap-3 text-court-900">
+          <div class="w-10 h-10 rounded-xl bg-court-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+          </div>
+          <div class="text-xs sm:text-sm">
+            <p class="font-bold">Welcome via Tournament QR Check-In!</p>
+            <p class="text-court-700">Complete the form below to enter the official player roster.</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200/90 shadow-lg overflow-hidden">
+          <div class="bg-slate-900 px-6 py-5 text-white flex items-center justify-between">
+            <div>
+              <h2 class="text-lg sm:text-xl font-extrabold">Player Tournament Registration</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Register for Singles, Doubles, or Mixed Doubles</p>
+            </div>
+            <button onclick="openQrModal()" class="text-xs font-semibold bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition">
+              <i data-lucide="qr-code" class="w-4 h-4"></i>
+              <span>Share QR</span>
+            </button>
+          </div>
+
+          <form id="registration-form" onsubmit="handlePlayerRegistration(event)" class="p-6 sm:p-8 space-y-5">
+            <!-- Format Selection Cards -->
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">1. Select Match Format *</label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label class="cursor-pointer">
+                  <input type="radio" name="regFormat" value="Singles" checked onchange="togglePartnerFields()" class="peer sr-only">
+                  <div class="p-3.5 rounded-2xl border-2 border-slate-200 peer-checked:border-court-600 peer-checked:bg-court-50/70 transition flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 peer-checked:bg-court-600 flex items-center justify-center text-slate-600">
+                      <i data-lucide="user" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">Singles</div>
+                      <div class="text-[11px] text-slate-500">1 vs 1</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="cursor-pointer">
+                  <input type="radio" name="regFormat" value="Doubles" onchange="togglePartnerFields()" class="peer sr-only">
+                  <div class="p-3.5 rounded-2xl border-2 border-slate-200 peer-checked:border-court-600 peer-checked:bg-court-50/70 transition flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 peer-checked:bg-court-600 flex items-center justify-center text-slate-600">
+                      <i data-lucide="users" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">Doubles</div>
+                      <div class="text-[11px] text-slate-500">2 vs 2 Team</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="cursor-pointer">
+                  <input type="radio" name="regFormat" value="Mixed Doubles" onchange="togglePartnerFields()" class="peer sr-only">
+                  <div class="p-3.5 rounded-2xl border-2 border-slate-200 peer-checked:border-court-600 peer-checked:bg-court-50/70 transition flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 peer-checked:bg-court-600 flex items-center justify-center text-slate-600">
+                      <i data-lucide="heart-handshake" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">Mixed Doubles</div>
+                      <div class="text-[11px] text-slate-500">Mixed Pair</div>
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Category Selection -->
+            <div>
+              <label for="reg-category" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">2. Age / Skill Category *</label>
+              <select id="reg-category" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-court-500">
+                <option value="Under-15">Under-15 (Junior)</option>
+                <option value="Under-19">Under-19 (Youth)</option>
+                <option value="Open / Adults" selected>Open / Adults</option>
+                <option value="Veterans 35+">Veterans 35+</option>
+              </select>
+            </div>
+
+            <!-- Player 1 Details -->
+            <div class="grid grid-cols-1 sm:grid-cols-6 gap-4">
+              <div class="sm:col-span-3">
+                <label for="reg-player-name" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Player Full Name *</label>
+                <input type="text" id="reg-player-name" required placeholder="e.g. Rohan Sharma" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-500">
+              </div>
+              <div class="sm:col-span-1">
+                <label for="reg-player-age" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Age *</label>
+                <input type="number" id="reg-player-age" required min="6" max="90" placeholder="24" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-500">
+              </div>
+              <div class="sm:col-span-2">
+                <label for="reg-player-phone" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Phone <span class="text-slate-400 font-normal">(Optional)</span></label>
+                <input type="tel" id="reg-player-phone" placeholder="e.g. +91 98765 43210" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-500">
+              </div>
+            </div>
+
+            <!-- Partner Details (Shown dynamically for Doubles / Mixed Doubles) -->
+            <div id="partner-fields-wrapper" class="hidden pt-2 border-t border-slate-100 space-y-4">
+              <div class="flex items-center gap-2 text-court-700 text-xs font-bold">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                <span>Doubles Partner Information</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-6 gap-4">
+                <div class="sm:col-span-3">
+                  <label for="reg-partner-name" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Partner Full Name *</label>
+                  <input type="text" id="reg-partner-name" placeholder="e.g. Ananya Verma" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-500">
+                </div>
+                <div class="sm:col-span-1">
+                  <label for="reg-partner-age" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Age *</label>
+                  <input type="number" id="reg-partner-age" min="6" max="90" placeholder="23" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-500">
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="reg-partner-phone" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Partner Phone <span class="text-slate-400 font-normal">(Opt.)</span></label>
+                  <input type="tel" id="reg-partner-phone" placeholder="e.g. +91 91234 56789" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-500">
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full bg-court-600 hover:bg-court-700 active:scale-[0.99] text-white font-bold py-3.5 px-6 rounded-2xl shadow-md shadow-court-600/20 transition flex items-center justify-center gap-2 text-sm sm:text-base">
+              <i data-lucide="check-circle" class="w-5 h-5"></i>
+              <span>Complete Registration</span>
+            </button>
+          </form>
+
+          <!-- Instant Registration Confirmation Card -->
+          <div id="registration-success-box" class="hidden p-6 sm:p-8 bg-court-50 border-t border-court-200 text-center space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-court-600 text-white flex items-center justify-center mx-auto shadow-md">
+              <i data-lucide="party-popper" class="w-7 h-7"></i>
+            </div>
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-900">Registration Confirmed!</h3>
+              <p id="reg-success-summary" class="text-sm text-slate-600 mt-1"></p>
+            </div>
+            <div class="flex flex-wrap justify-center gap-3 pt-2">
+              <button onclick="resetRegistrationForm()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition">Register Another Player</button>
+              <button onclick="switchTab('dashboard')" class="px-4 py-2.5 rounded-xl bg-court-600 text-white font-semibold text-xs hover:bg-court-700 transition">View Live Board</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 4: ORGANIZER ADMIN PANEL (FIREBASE AUTH PROTECTED)               -->
+    <!-- ===================================================================== -->
+    <div id="view-admin" class="hidden space-y-6">
+      
+      <!-- Organizer Sign-In Gate -->
+      <div id="admin-pin-gate" class="max-w-md mx-auto bg-white rounded-3xl border border-slate-200 shadow-lg p-6 sm:p-8 text-center space-y-5">
+        <div class="w-14 h-14 rounded-2xl bg-slate-900 text-court-400 flex items-center justify-center mx-auto shadow-md">
+          <i data-lucide="lock" class="w-7 h-7"></i>
+        </div>
+        <div>
+          <h2 class="text-xl font-extrabold text-slate-900">Organizer Control Access</h2>
+          <p class="text-xs text-slate-500 mt-1">Sign in with your Firebase Organizer email & password to generate matches, customize pairings, and update live scores.</p>
+          <div class="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-court-50 border border-court-200 text-court-800 text-[11px] font-semibold">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+            <span>Protected by Firebase Authentication</span>
+          </div>
+        </div>
+        <form onsubmit="unlockAdmin(event)" class="space-y-3.5 text-left">
+          <div>
+            <label for="admin-email-input" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Organizer Email</label>
+            <input type="email" id="admin-email-input" required placeholder="organizer@starlineacademy.com" class="w-full text-sm font-semibold bg-slate-50 border border-slate-200 rounded-2xl py-3 px-4 focus:outline-none focus:ring-2 focus:ring-court-500">
+          </div>
+          <div>
+            <label for="admin-pin-input" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Password</label>
+            <div class="relative">
+              <input type="password" id="admin-pin-input" required placeholder="Enter Firebase password" class="w-full text-sm font-semibold bg-slate-50 border border-slate-200 rounded-2xl py-3 px-4 pr-10 focus:outline-none focus:ring-2 focus:ring-court-500">
+              <button type="button" onclick="togglePinVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1" title="Show/Hide Password">
+                <i data-lucide="eye" id="pin-eye-icon" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <button type="submit" id="admin-login-btn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 rounded-2xl transition text-sm">
+            Sign In to Organizer Panel
+          </button>
+        </form>
+      </div>
+
+      <!-- Unlocked Admin Dashboard -->
+      <div id="admin-panel-content" class="hidden space-y-6">
+        
+        <!-- Top Organizer Action Bar -->
+        <div class="bg-slate-900 text-white rounded-2xl p-5 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-court-500 text-white">ORGANIZER MODE</span>
+              <h2 class="text-lg font-extrabold">Tournament Control Center</h2>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">Generate Round 1 fixtures, customize pairings & courts, adjust scoring rules, and advance winners.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button onclick="generateRound1Matches()" class="bg-court-600 hover:bg-court-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
+              <i data-lucide="swords" class="w-4 h-4"></i>
+              <span>Generate Round 1</span>
+            </button>
+            <button onclick="generateNextRoundMatches()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
+              <i data-lucide="fast-forward" class="w-4 h-4"></i>
+              <span>Generate Next Round</span>
+            </button>
+            <button onclick="openCustomMatchModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>Custom Match</span>
+            </button>
+            <button onclick="lockAdmin()" class="bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-200 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5" title="Sign Out">
+              <i data-lucide="log-out" class="w-4 h-4"></i>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Admin Sub-Navigation Tabs -->
+        <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          <button onclick="switchAdminSubTab('matches')" id="admin-sub-matches" class="admin-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-court-600 text-white transition">
+            1. Matches & Live Scoring
+          </button>
+          <button onclick="switchAdminSubTab('roster')" id="admin-sub-roster" class="admin-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition">
+            2. Registered Players (<span id="admin-roster-count">0</span>)
+          </button>
+          <button onclick="switchAdminSubTab('settings')" id="admin-sub-settings" class="admin-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition">
+            3. Scoring Rules & CSV Export
+          </button>
+        </div>
+
+        <!-- SUB-TAB A: MATCHES & LIVE SCORING -->
+        <div id="admin-section-matches" class="space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="admin-match-format-filter" onchange="renderAdminMatches()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2">
+                <option value="ALL">All Formats</option>
+                <option value="Singles">Singles</option>
+                <option value="Doubles">Doubles</option>
+                <option value="Mixed Doubles">Mixed Doubles</option>
+              </select>
+              <select id="admin-match-round-filter" onchange="renderAdminMatches()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2">
+                <option value="ALL">All Rounds</option>
+              </select>
+            </div>
+            <p class="text-xs text-slate-500">Tip: Click <span class="font-bold text-slate-700">Edit Score</span> to update points or <span class="font-bold text-slate-700">Swap / Edit</span> to customize matchups.</p>
+          </div>
+
+          <div id="admin-matches-list" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- SUB-TAB B: REGISTERED ROSTER MANAGEMENT -->
+        <div id="admin-section-roster" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="font-bold text-slate-900">Registered Entries by Format & Category</h3>
+              <p class="text-xs text-slate-500">Add, review, or remove players before generating Round 1.</p>
+            </div>
+            <button onclick="switchTab('register')" class="bg-court-600 hover:bg-court-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 self-start">
+              <i data-lucide="user-plus" class="w-4 h-4"></i>
+              <span>Add Entry</span>
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400 bg-slate-50">
+                  <th class="py-2.5 px-3">Player ID(s)</th>
+                  <th class="py-2.5 px-3">Player / Team</th>
+                  <th class="py-2.5 px-3">Age(s) & Phone</th>
+                  <th class="py-2.5 px-3">Format</th>
+                  <th class="py-2.5 px-3">Category</th>
+                  <th class="py-2.5 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-roster-tbody" class="divide-y divide-slate-100">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUB-TAB C: SCORING RULES & CSV EXPORT -->
+        <div id="admin-section-settings" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h3 class="font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="sliders" class="w-5 h-5 text-court-600"></i>
+              <span>Tournament & Scoring Configuration</span>
+            </h3>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tournament Name</label>
+              <input type="text" id="setting-tournament-name" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold">
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Base Points Per Set</label>
+                <select id="setting-points-per-set" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold">
+                  <option value="15" selected>15 Points (Cap 21 on Tie)</option>
+                  <option value="21">21 Points (Cap 30 on Tie)</option>
+                  <option value="11">11 Points (Cap 15 on Tie)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Deuce Hard Cap</label>
+                <select id="setting-cap-points" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold">
+                  <option value="21" selected>21 Points Max</option>
+                  <option value="30">30 Points Max</option>
+                  <option value="15">15 Points Max</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Match Format</label>
+              <select id="setting-best-of" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold">
+                <option value="3" selected>Best of 3 Sets (3rd Set Cancelled on 2-0)</option>
+                <option value="1">Best of 1 Set</option>
+              </select>
+            </div>
+            <button onclick="saveTournamentSettings()" class="w-full bg-court-600 hover:bg-court-700 text-white font-bold py-2.5 rounded-xl text-xs transition">
+              Save Scoring & Tournament Rules
+            </button>
+          </div>
+
+          <!-- Reports & Export Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h3 class="font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="file-spreadsheet" class="w-5 h-5 text-court-600"></i>
+              <span>Export Reports & Tournament Records</span>
+            </h3>
+            <p class="text-xs text-slate-600">Download official CSV spreadsheets of all registered players (with unique SA-IDs) or match scores and round winners for Starline Academy records.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button onclick="exportRosterCsv()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>Export Players CSV</span>
+              </button>
+              <button onclick="exportMatchesCsv()" class="bg-court-600 hover:bg-court-700 text-white font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>Export Results CSV</span>
+              </button>
+            </div>
+            <div class="pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1">
+              <div class="font-bold text-slate-800">Organizer Account Security</div>
+              <p>Organizer email & password are managed directly in <strong>Firebase Console → Authentication → Users</strong>. No passwords or hashes are stored in your GitHub file.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 1: QR CODE POSTER & REGISTRATION LINK                             -->
+  <!-- ======================================================================= -->
+  <div id="qr-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="qr-code" class="w-5 h-5 text-court-400"></i>
+          <h3 class="font-bold text-base">Player Registration QR</h3>
+        </div>
+        <button onclick="closeQrModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="qr-print-area" class="p-6 text-center space-y-4 bg-white">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-court-100 text-court-800 text-xs font-bold">
+          STARLINE ACADEMY • SCAN TO REGISTER
+        </div>
+        <h4 class="font-display font-extrabold text-xl text-slate-900" id="qr-modal-title">Starline Championship Open 2026</h4>
+        <p class="text-xs text-slate-500">Singles • Doubles • Mixed Doubles</p>
+
+        <div class="bg-white p-4 rounded-2xl border-2 border-dashed border-court-500 inline-block mx-auto shadow-sm">
+          <div id="qrcode-container" class="flex items-center justify-center"></div>
+        </div>
+
+        <p class="text-[11px] text-slate-400 break-all px-2 font-mono" id="qr-url-display"></p>
+      </div>
+
+      <div class="px-6 pb-6 pt-2 flex flex-wrap gap-2.5">
+        <button onclick="downloadQrImage()" class="flex-1 bg-court-600 hover:bg-court-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Download PNG</span>
+        </button>
+        <button onclick="window.print()" class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span>Print Poster</span>
+        </button>
+        <button onclick="copyQrLink()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copy Registration URL</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 2: LIVE SCORE EDITOR & WINNER ANNOUNCEMENT (ORGANIZER)            -->
+  <!-- ======================================================================= -->
+  <div id="score-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-court-400" id="score-modal-meta">Round 1 • Singles</span>
+          <h3 class="font-bold text-base">Update Match Score & Winner</h3>
+        </div>
+        <button onclick="closeScoreModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <input type="hidden" id="score-modal-match-id">
+
+        <div id="set3-status-banner" class="rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-between bg-slate-100 text-slate-700 border border-slate-200">
+          <span id="set3-status-text">Best of 3 Sets • 15 Pts (Extendable to 21 on Tie)</span>
+          <span id="set3-status-pill" class="px-2 py-0.5 rounded-full text-[10px] uppercase bg-slate-200 text-slate-700">Standard</span>
+        </div>
+
+        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+          <div class="grid grid-cols-12 items-center gap-2 text-xs font-bold text-slate-400 uppercase">
+            <div class="col-span-6">Player / Team</div>
+            <div class="col-span-2 text-center">Set 1</div>
+            <div class="col-span-2 text-center set-col-2">Set 2</div>
+            <div class="col-span-2 text-center set-col-3" id="set3-col-header">Set 3</div>
+          </div>
+
+          <div class="grid grid-cols-12 items-center gap-2">
+            <div class="col-span-6 font-bold text-sm text-slate-900 truncate" id="score-team-a-name">Team A</div>
+            <div class="col-span-2">
+              <input type="number" min="0" max="30" id="score-a-s1" oninput="autoEvaluateWinnerPreview()" class="w-full text-center font-bold bg-white border border-slate-300 rounded-xl py-2 text-sm focus:ring-2 focus:ring-court-500">
+            </div>
+            <div class="col-span-2 set-col-2">
+              <input type="number" min="0" max="30" id="score-a-s2" oninput="autoEvaluateWinnerPreview()" class="w-full text-center font-bold bg-white border border-slate-300 rounded-xl py-2 text-sm focus:ring-2 focus:ring-court-500">
+            </div>
+            <div class="col-span-2 set-col-3">
+              <input type="number" min="0" max="30" id="score-a-s3" oninput="autoEvaluateWinnerPreview()" class="w-full text-center font-bold bg-white border border-slate-300 rounded-xl py-2 text-sm focus:ring-2 focus:ring-court-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-12 items-center gap-2">
+            <div class="col-span-6 font-bold text-sm text-slate-900 truncate" id="score-team-b-name">Team B</div>
+            <div class="col-span-2">
+              <input type="number" min="0" max="30" id="score-b-s1" oninput="autoEvaluateWinnerPreview()" class="w-full text-center font-bold bg-white border border-slate-300 rounded-xl py-2 text-sm focus:ring-2 focus:ring-court-500">
+            </div>
+            <div class="col-span-2 set-col-2">
+              <input type="number" min="0" max="30" id="score-b-s2" oninput="autoEvaluateWinnerPreview()" class="w-full text-center font-bold bg-white border border-slate-300 rounded-xl py-2 text-sm focus:ring-2 focus:ring-court-500">
+            </div>
+            <div class="col-span-2 set-col-3">
+              <input type="number" min="0" max="30" id="score-b-s3" oninput="autoEvaluateWinnerPreview()" class="w-full text-center font-bold bg-white border border-slate-300 rounded-xl py-2 text-sm focus:ring-2 focus:ring-court-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed">
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Match Status</label>
+            <select id="score-modal-status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800">
+              <option value="scheduled">Scheduled</option>
+              <option value="live">Live In-Progress</option>
+              <option value="completed">Completed (Announce Winner)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Declared Winner (Overridable)</label>
+            <select id="score-modal-winner" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800">
+              <option value="">-- Pending / Auto --</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex gap-3 pt-2">
+          <button onclick="saveMatchScore(false)" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3 rounded-xl text-xs transition">
+            Save Live Score
+          </button>
+          <button onclick="saveMatchScore(true)" class="flex-1 bg-court-600 hover:bg-court-700 text-white font-bold py-3 rounded-xl text-xs shadow-md transition flex items-center justify-center gap-1.5">
+            <i data-lucide="trophy" class="w-4 h-4"></i>
+            <span>Complete & Announce Winner</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 3: CUSTOMIZE / CREATE / SWAP MATCH PAIRING (ORGANIZER)            -->
+  <!-- ======================================================================= -->
+  <div id="custom-match-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base" id="custom-match-modal-title">Customize Match Pairing</h3>
+        <button onclick="closeCustomMatchModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveCustomMatch(event)" class="p-6 space-y-4">
+        <input type="hidden" id="custom-match-id">
+        
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Format</label>
+            <select id="custom-match-format" onchange="populateCustomMatchPlayerOptions()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold">
+              <option value="Singles">Singles</option>
+              <option value="Doubles">Doubles</option>
+              <option value="Mixed Doubles">Mixed Doubles</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Category</label>
+            <select id="custom-match-category" onchange="populateCustomMatchPlayerOptions()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold">
+              <option value="Under-15">Under-15</option>
+              <option value="Under-19">Under-19</option>
+              <option value="Open / Adults" selected>Open / Adults</option>
+              <option value="Veterans 35+">Veterans 35+</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Round #</label>
+            <input type="number" id="custom-match-round" min="1" max="10" value="1" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Side A (Player / Team)</label>
+            <select id="custom-match-team-a" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Side B (Opponent or BYE)</label>
+            <select id="custom-match-team-b" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold"></select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Court Assignment</label>
+          <input type="text" id="custom-match-court" placeholder="e.g. Court 1" value="Court 1" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold">
+        </div>
+
+        <div class="flex gap-3 pt-3">
+          <button type="button" onclick="closeCustomMatchModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition">Cancel</button>
+          <button type="submit" class="flex-1 bg-court-600 hover:bg-court-700 text-white font-bold py-2.5 rounded-xl text-xs transition">Save Match</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 4: CUSTOM CONFIRMATION DIALOG (NO WINDOW.CONFIRM)                 -->
+  <!-- ======================================================================= -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl p-6 text-center space-y-4 border border-slate-200">
+      <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+        <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h3 class="font-extrabold text-slate-900 text-base" id="confirm-modal-title">Are you sure?</h3>
+        <p class="text-xs text-slate-500 mt-1" id="confirm-modal-message">This action cannot be undone.</p>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button onclick="closeConfirmModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition">Cancel</button>
+        <button id="confirm-modal-action-btn" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 5: PLAYER PROFILE & MATCH HISTORY MODAL                           -->
+  <!-- ======================================================================= -->
+  <div id="player-profile-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-court-400" id="profile-modal-id">SA-1001</span>
+          <h3 class="font-bold text-base" id="profile-modal-name">Player Profile</h3>
+        </div>
+        <button onclick="closePlayerProfileModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-slate-400 uppercase">Win Rate</div>
+            <div class="text-lg font-extrabold text-court-700 mt-0.5" id="profile-win-rate">0%</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-slate-400 uppercase">Sets (W-L)</div>
+            <div class="text-lg font-extrabold text-slate-900 mt-0.5" id="profile-sets">0-0</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+            <div class="text-[11px] font-bold text-slate-400 uppercase">Total Pts</div>
+            <div class="text-lg font-extrabold text-slate-900 mt-0.5" id="profile-points">0</div>
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-extrabold uppercase text-slate-500 mb-2">Match Log</div>
+          <div id="profile-match-log" class="space-y-2 max-h-60 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 6: HEAD-TO-HEAD (H2H) COMPARISON MODAL                            -->
+  <!-- ======================================================================= -->
+  <div id="h2h-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="git-compare" class="w-5 h-5 text-court-400"></i>
+          <h3 class="font-bold text-base">Head-to-Head Player Comparison</h3>
+        </div>
+        <button onclick="closeH2HModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Player / Team A</label>
+            <select id="h2h-select-a" onchange="renderH2HComparison()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Player / Team B</label>
+            <select id="h2h-select-b" onchange="renderH2HComparison()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"></select>
+          </div>
+        </div>
+        <div id="h2h-comparison-body" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-5 mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <div class="flex items-center gap-2 font-semibold text-slate-700">
+        <span class="w-2 h-2 rounded-full bg-court-500"></span>
+        <span>Starline Academy — Badminton Tournament & Scoreboard System</span>
+      </div>
+      <div id="sync-status-label">Firebase Realtime Sync Ready</div>
+    </div>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT APPLICATION LOGIC (FIREBASE AUTH + FIRESTORE REALTIME)       -->
+  <!-- ======================================================================= -->
+  <script>
+    // =========================================================================
+    // STARLINE ACADEMY FIREBASE CONFIGURATION
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCJLGGXmR9rYVsd9TSAu4kqELdwKJN1iP8",
+      authDomain: "starline-academy-badminton.firebaseapp.com",
+      projectId: "starline-academy-badminton",
+      storageBucket: "starline-academy-badminton.firebasestorage.app",
+      messagingSenderId: "883259113277",
+      appId: "1:883259113277:web:12c8be3fef6f6f6ae58f54"
+    };
+
+    const APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'starline-academy-2026';
+
+    let firebaseApp = null;
+    let firebaseAuth = null;
+    let firestoreDb = null;
+    let currentUser = null;
+    let isFirebaseReady = false;
+    let hasShownPermissionToast = false;
+    let unsubEntries = null;
+    let unsubMatches = null;
+    let unsubConfig = null;
+
+    let state = {
+      settings: {
+        tournamentName: 'Starline Championship Open 2026',
+        pointsPerSet: 15,
+        capPoints: 21,
+        bestOf: 3
+      },
+      nextPlayerSeq: 1001,
+      entries: [],
+      matches: [],
+      isAdminUnlocked: false,
+      activeTab: 'dashboard',
+      adminSubTab: 'matches',
+      dashboardViewMode: 'cards',
+      filters: {
+        format: 'ALL',
+        category: 'ALL',
+        round: 'ALL'
+      }
+    };
+
+    let qrCodeInstance = null;
+    let confirmCallback = null;
+
+    function toggleFirestoreRulesBox() {
+      const box = document.getElementById('firestore-rules-box');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function getPublicColRef(colName) {
+      const { collection } = window.__FIREBASE_SDK__;
+      return collection(firestoreDb, 'artifacts', APP_ID, 'public', 'data', colName);
+    }
+
+    function getPublicDocRef(colName, docId) {
+      const { doc } = window.__FIREBASE_SDK__;
+      return doc(firestoreDb, 'artifacts', APP_ID, 'public', 'data', colName, docId);
+    }
+
+    function detachFirestoreListeners() {
+      if (unsubEntries) { unsubEntries(); unsubEntries = null; }
+      if (unsubMatches) { unsubMatches(); unsubMatches = null; }
+      if (unsubConfig) { unsubConfig(); unsubConfig = null; }
+    }
+
+    function handleFirestoreSnapshotError(sourceLabel, err) {
+      if (err && err.code === 'permission-denied') {
+        if (!hasShownPermissionToast) {
+          hasShownPermissionToast = true;
+          const banner = document.getElementById('firebase-setup-banner');
+          const rulesBox = document.getElementById('firestore-rules-box');
+          if (banner) banner.classList.remove('hidden');
+          if (rulesBox) rulesBox.classList.remove('hidden');
+          showToast('Firestore blocked read access. Publish the Firestore Rules shown in the banner.', 'error');
+        }
+        return;
+      }
+      console.error(`${sourceLabel} snapshot error:`, err);
+    }
+
+    function bootApp() {
+      const banner = document.getElementById('firebase-setup-banner');
+      const syncLabel = document.getElementById('sync-status-label');
+
+      if (!FIREBASE_CONFIG || !FIREBASE_CONFIG.apiKey || !window.__FIREBASE_SDK__) {
+        if (banner) banner.classList.remove('hidden');
+        if (syncLabel) syncLabel.textContent = 'Preview Mode (Paste FIREBASE_CONFIG in index.html for Live Sync)';
+        seedInitialDemoData();
+        checkUrlQueryParams();
+        renderAll();
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      if (banner) banner.classList.add('hidden');
+
+      try {
+        const {
+          initializeApp,
+          getAuth,
+          getFirestore,
+          onAuthStateChanged
+        } = window.__FIREBASE_SDK__;
+
+        firebaseApp = initializeApp(FIREBASE_CONFIG);
+        firebaseAuth = getAuth(firebaseApp);
+        firestoreDb = getFirestore(firebaseApp);
+        isFirebaseReady = true;
+
+        if (syncLabel) syncLabel.textContent = 'Live Firestore Connected';
+
+        onAuthStateChanged(firebaseAuth, (user) => {
+          currentUser = user;
+          state.isAdminUnlocked = Boolean(user);
+          updateHeaderAndStats();
+          if (isFirebaseReady && firestoreDb) {
+            subscribeToFirestoreData();
+          }
+          if (state.activeTab === 'admin') {
+            renderAdminPanel();
+          }
+        });
+
+        checkUrlQueryParams();
+        renderAll();
+      } catch (err) {
+        console.error('Firebase initialization error:', err);
+        showToast('Firebase connection failed. Check FIREBASE_CONFIG.', 'error');
+        seedInitialDemoData();
+        renderAll();
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function subscribeToFirestoreData() {
+      const { onSnapshot, getDoc, setDoc } = window.__FIREBASE_SDK__;
+
+      detachFirestoreListeners();
+
+      const cfgRef = getPublicDocRef('tournament', 'config');
+      if (currentUser) {
+        getDoc(cfgRef).then((snap) => {
+          if (!snap.exists()) {
+            setDoc(cfgRef, {
+              ...state.settings,
+              nextPlayerSeq: state.nextPlayerSeq
+            }).catch(err => {
+              if (err && err.code !== 'permission-denied') console.error('Init config error:', err);
+            });
+          }
+        }).catch(err => {
+          if (err && err.code !== 'permission-denied') console.error('Read config error:', err);
+        });
+      }
+
+      unsubConfig = onSnapshot(cfgRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          state.settings = {
+            tournamentName: data.tournamentName || 'Starline Championship Open 2026',
+            pointsPerSet: Number(data.pointsPerSet) || 15,
+            capPoints: Number(data.capPoints) || 21,
+            bestOf: Number(data.bestOf) || 3
+          };
+          if (data.nextPlayerSeq) state.nextPlayerSeq = Number(data.nextPlayerSeq);
+          updateHeaderAndStats();
+          if (state.activeTab === 'dashboard') renderDashboard();
+          if (state.activeTab === 'players') renderPlayerShowcase();
+        }
+      }, (err) => handleFirestoreSnapshotError('Config', err));
+
+      unsubEntries = onSnapshot(getPublicColRef('entries'), (snapshot) => {
+        state.entries = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        updateHeaderAndStats();
+        if (state.activeTab === 'players') renderPlayerShowcase();
+        if (state.activeTab === 'admin' && state.isAdminUnlocked) {
+          document.getElementById('admin-roster-count').textContent = state.entries.length;
+          if (state.adminSubTab === 'roster') renderAdminRoster();
+        }
+      }, (err) => handleFirestoreSnapshotError('Entries', err));
+
+      unsubMatches = onSnapshot(getPublicColRef('matches'), (snapshot) => {
+        state.matches = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        updateHeaderAndStats();
+        if (state.activeTab === 'dashboard') renderDashboard();
+        if (state.activeTab === 'players') renderPlayerShowcase();
+        if (state.activeTab === 'admin' && state.isAdminUnlocked && state.adminSubTab === 'matches') {
+          renderAdminMatches();
+        }
+      }, (err) => handleFirestoreSnapshotError('Matches', err));
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.__FIREBASE_SDK__) {
+        bootApp();
+      } else {
+        window.addEventListener('firebase-sdk-ready', bootApp, { once: true });
+        setTimeout(() => {
+          if (!isFirebaseReady && state.entries.length === 0) bootApp();
+        }, 400);
+      }
+    });
+
+    function allocatePlayerId() {
+      const id = `SA-${state.nextPlayerSeq}`;
+      state.nextPlayerSeq += 1;
+      return id;
+    }
+
+    function seedInitialDemoData() {
+      if (state.entries.length > 0) return;
+      const demoRoster = [
+        { format: 'Singles', category: 'Open / Adults', playerName: 'Aarav Mehta', playerAge: 24, playerPhone: '+91 98201 11223' },
+        { format: 'Singles', category: 'Open / Adults', playerName: 'Rohan Sharma', playerAge: 26, playerPhone: '+91 98201 44556' },
+        { format: 'Singles', category: 'Open / Adults', playerName: 'Rohan Sharma', playerAge: 21, playerPhone: '+91 98201 77889' },
+        { format: 'Singles', category: 'Open / Adults', playerName: 'Vikram Nair', playerAge: 25, playerPhone: '' },
+        { format: 'Doubles', category: 'Open / Adults', playerName: 'Siddharth Rao', playerAge: 27, playerPhone: '+91 98111 22334', partnerName: 'Karan Kapoor', partnerAge: 26, partnerPhone: '' },
+        { format: 'Doubles', category: 'Open / Adults', playerName: 'Devansh Joshi', playerAge: 23, playerPhone: '', partnerName: 'Pranav Kulkarni', partnerAge: 24, partnerPhone: '' },
+        { format: 'Mixed Doubles', category: 'Open / Adults', playerName: 'Ananya Verma', playerAge: 22, playerPhone: '+91 98333 44556', partnerName: 'Nikhil Deshmukh', partnerAge: 24, partnerPhone: '' },
+        { format: 'Mixed Doubles', category: 'Open / Adults', playerName: 'Meera Iyer', playerAge: 25, playerPhone: '', partnerName: 'Aditya Menon', partnerAge: 27, partnerPhone: '' }
+      ];
+
+      demoRoster.forEach(item => {
+        const p1Id = allocatePlayerId();
+        const p2Id = item.partnerName ? allocatePlayerId() : '';
+        state.entries.push({
+          id: 'ENT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          playerId: p1Id,
+          partnerId: p2Id,
+          format: item.format,
+          category: item.category,
+          playerName: item.playerName,
+          playerAge: item.playerAge,
+          playerPhone: item.playerPhone || '',
+          partnerName: item.partnerName || '',
+          partnerAge: item.partnerAge || null,
+          partnerPhone: item.partnerPhone || '',
+          createdAt: new Date().toISOString()
+        });
+      });
+
+      if (state.entries.length >= 8) {
+        state.matches.push(
+          {
+            id: 'MAT-DEMO-1',
+            round: 1,
+            format: 'Singles',
+            category: 'Open / Adults',
+            court: 'Court 1',
+            teamAId: state.entries[0].id,
+            teamBId: state.entries[1].id,
+            scores: { s1: [15, 11], s2: [15, 12], s3: [0, 0] },
+            status: 'completed',
+            winnerId: state.entries[0].id
+          },
+          {
+            id: 'MAT-DEMO-2',
+            round: 1,
+            format: 'Singles',
+            category: 'Open / Adults',
+            court: 'Court 2',
+            teamAId: state.entries[2].id,
+            teamBId: state.entries[3].id,
+            scores: { s1: [15, 13], s2: [11, 15], s3: [14, 13] },
+            status: 'live',
+            winnerId: ''
+          },
+          {
+            id: 'MAT-DEMO-3',
+            round: 1,
+            format: 'Doubles',
+            category: 'Open / Adults',
+            court: 'Court 3',
+            teamAId: state.entries[4].id,
+            teamBId: state.entries[5].id,
+            scores: { s1: [16, 14], s2: [15, 9], s3: [0, 0] },
+            status: 'completed',
+            winnerId: state.entries[4].id
+          },
+          {
+            id: 'MAT-DEMO-4',
+            round: 1,
+            format: 'Mixed Doubles',
+            category: 'Open / Adults',
+            court: 'Court 4',
+            teamAId: state.entries[6].id,
+            teamBId: state.entries[7].id,
+            scores: { s1: [0, 0], s2: [0, 0], s3: [0, 0] },
+            status: 'scheduled',
+            winnerId: ''
+          }
+        );
+      }
+    }
+
+    function checkUrlQueryParams() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('register') === 'true' || params.get('tab') === 'register') {
+        state.activeTab = 'register';
+        const banner = document.getElementById('qr-arrival-banner');
+        if (banner) banner.classList.remove('hidden');
+      }
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['dashboard', 'players', 'register', 'admin'].forEach(t => {
+        const viewEl = document.getElementById(`view-${t}`);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (viewEl) viewEl.classList.toggle('hidden', t !== tabName);
+        if (navBtn) {
+          if (t === tabName) {
+            navBtn.classList.add('bg-court-600', 'text-white', 'shadow-sm');
+            navBtn.classList.remove('text-slate-300', 'hover:text-white');
+          } else {
+            navBtn.classList.remove('bg-court-600', 'text-white', 'shadow-sm');
+            navBtn.classList.add('text-slate-300', 'hover:text-white');
+          }
+        }
+      });
+
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'players') renderPlayerShowcase();
+      if (tabName === 'admin') renderAdminPanel();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function switchAdminSubTab(sub) {
+      state.adminSubTab = sub;
+      ['matches', 'roster', 'settings'].forEach(s => {
+        const sec = document.getElementById(`admin-section-${s}`);
+        const btn = document.getElementById(`admin-sub-${s}`);
+        if (sec) sec.classList.toggle('hidden', s !== sub);
+        if (btn) {
+          if (s === sub) {
+            btn.className = 'admin-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-court-600 text-white transition';
+          } else {
+            btn.className = 'admin-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition';
+          }
+        }
+      });
+      if (sub === 'matches') renderAdminMatches();
+      if (sub === 'roster') renderAdminRoster();
+      if (sub === 'settings') populateSettingsForm();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderAll() {
+      updateHeaderAndStats();
+      switchTab(state.activeTab);
+    }
+
+    function renderLiveCourtsStrip() {
+      const strip = document.getElementById('live-courts-strip');
+      if (!strip) return;
+      const courts = ['Court 1', 'Court 2', 'Court 3', 'Court 4'];
+
+      strip.innerHTML = courts.map(courtName => {
+        const liveMatch = state.matches.find(m => m.court === courtName && m.status === 'live');
+        const nextMatch = !liveMatch ? state.matches.find(m => m.court === courtName && m.status === 'scheduled') : null;
+
+        if (liveMatch) {
+          const s = liveMatch.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+          return `
+            <div class="bg-rose-950/50 border border-rose-500/40 rounded-xl p-3 flex flex-col justify-between gap-1.5">
+              <div class="flex items-center justify-between text-[10px] font-extrabold">
+                <span class="text-white">${courtName}</span>
+                <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white animate-pulse">LIVE • ${escapeHtml(liveMatch.format)}</span>
+              </div>
+              <div class="text-xs font-bold text-white truncate">
+                ${escapeHtml(getEntryDisplayName(liveMatch.teamAId, false))} <span class="text-court-300">vs</span> ${escapeHtml(getEntryDisplayName(liveMatch.teamBId, false))}
+              </div>
+              <div class="text-[11px] font-mono text-amber-300 font-bold">
+                Sets: ${s.s1[0]}-${s.s1[1]} | ${s.s2[0]}-${s.s2[1]} | ${s.s3[0]}-${s.s3[1]}
+              </div>
+            </div>
+          `;
+        }
+
+        if (nextMatch) {
+          return `
+            <div class="bg-white/5 border border-white/10 rounded-xl p-3 flex flex-col justify-between gap-1.5">
+              <div class="flex items-center justify-between text-[10px] font-bold">
+                <span class="text-slate-200">${courtName}</span>
+                <span class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200">UP NEXT</span>
+              </div>
+              <div class="text-xs font-semibold text-slate-200 truncate">
+                ${escapeHtml(getEntryDisplayName(nextMatch.teamAId, false))} vs ${escapeHtml(getEntryDisplayName(nextMatch.teamBId, false))}
+              </div>
+              <div class="text-[11px] text-slate-400">${escapeHtml(nextMatch.format)} • R${nextMatch.round}</div>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="bg-white/5 border border-white/10 rounded-xl p-3 flex flex-col justify-between gap-1.5 opacity-75">
+            <div class="flex items-center justify-between text-[10px] font-bold">
+              <span class="text-slate-300">${courtName}</span>
+              <span class="px-2 py-0.5 rounded-full bg-court-500/20 text-court-300">OPEN</span>
+            </div>
+            <div class="text-xs text-slate-400">Available for assignment</div>
+            <div class="text-[11px] text-slate-500">Starline Arena</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateHeaderAndStats() {
+      const tName = state.settings.tournamentName || 'Starline Championship Open 2026';
+      const headerTitle = document.getElementById('header-tournament-name');
+      const heroTitle = document.getElementById('hero-title');
+      const qrModalTitle = document.getElementById('qr-modal-title');
+      if (headerTitle) headerTitle.textContent = tName;
+      if (heroTitle) heroTitle.textContent = tName;
+      if (qrModalTitle) qrModalTitle.textContent = tName;
+
+      const rulesBadge = document.getElementById('hero-rules-badge');
+      if (rulesBadge) {
+        rulesBadge.textContent = `Best of ${state.settings.bestOf} Sets • ${state.settings.pointsPerSet} Pts (Deuce Cap ${state.settings.capPoints})`;
+      }
+
+      document.getElementById('stat-total-entries').textContent = state.entries.length;
+      document.getElementById('stat-total-matches').textContent = state.matches.length;
+      document.getElementById('stat-completed-matches').textContent = state.matches.filter(m => m.status === 'completed').length;
+
+      const maxRound = state.matches.reduce((max, m) => Math.max(max, m.round || 1), 1);
+      document.getElementById('stat-active-round').textContent = `R${maxRound}`;
+
+      const lockBadge = document.getElementById('admin-lock-badge');
+      if (lockBadge) {
+        lockBadge.className = state.isAdminUnlocked
+          ? 'w-2 h-2 rounded-full bg-emerald-400'
+          : 'w-2 h-2 rounded-full bg-amber-400';
+      }
+      renderLiveCourtsStrip();
+    }
+
+    function getEntryDisplayName(entryId, includeIds = true) {
+      if (!entryId || entryId === 'BYE') return 'BYE (Auto Advance)';
+      const entry = state.entries.find(e => e.id === entryId);
+      if (!entry) return 'TBD';
+      if (entry.format === 'Singles') {
+        return includeIds ? `${entry.playerName} (${entry.playerId})` : entry.playerName;
+      }
+      return includeIds
+        ? `${entry.playerName} (${entry.playerId}) & ${entry.partnerName} (${entry.partnerId})`
+        : `${entry.playerName} & ${entry.partnerName}`;
+    }
+
+    function togglePartnerFields() {
+      const selected = document.querySelector('input[name="regFormat"]:checked')?.value || 'Singles';
+      const wrapper = document.getElementById('partner-fields-wrapper');
+      const partnerName = document.getElementById('reg-partner-name');
+      const partnerAge = document.getElementById('reg-partner-age');
+      const isDoubles = selected === 'Doubles' || selected === 'Mixed Doubles';
+
+      wrapper.classList.toggle('hidden', !isDoubles);
+      partnerName.required = isDoubles;
+      partnerAge.required = isDoubles;
+    }
+
+    async function handlePlayerRegistration(e) {
+      e.preventDefault();
+      const format = document.querySelector('input[name="regFormat"]:checked')?.value || 'Singles';
+      const category = document.getElementById('reg-category').value;
+      const playerName = document.getElementById('reg-player-name').value.trim();
+      const playerAge = parseInt(document.getElementById('reg-player-age').value, 10);
+      const playerPhone = document.getElementById('reg-player-phone').value.trim();
+
+      const isDoubles = format === 'Doubles' || format === 'Mixed Doubles';
+      const partnerName = isDoubles ? document.getElementById('reg-partner-name').value.trim() : '';
+      const partnerAge = isDoubles ? parseInt(document.getElementById('reg-partner-age').value, 10) : null;
+      const partnerPhone = isDoubles ? document.getElementById('reg-partner-phone').value.trim() : '';
+
+      if (!playerName || isNaN(playerAge)) {
+        showToast('Please enter valid player details.', 'error');
+        return;
+      }
+      if (isDoubles && (!partnerName || isNaN(partnerAge))) {
+        showToast('Please enter valid partner details for Doubles.', 'error');
+        return;
+      }
+
+      let playerId = '';
+      let partnerId = '';
+      const entryId = 'ENT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+
+      if (isFirebaseReady && firestoreDb) {
+        const { runTransaction } = window.__FIREBASE_SDK__;
+        const cfgRef = getPublicDocRef('tournament', 'config');
+        const entryRef = getPublicDocRef('entries', entryId);
+
+        try {
+          await runTransaction(firestoreDb, async (tx) => {
+            const cfgSnap = await tx.get(cfgRef);
+            let seq = cfgSnap.exists() && cfgSnap.data().nextPlayerSeq
+              ? Number(cfgSnap.data().nextPlayerSeq)
+              : state.nextPlayerSeq;
+
+            playerId = `SA-${seq}`;
+            seq += 1;
+            partnerId = isDoubles ? `SA-${seq}` : '';
+            if (isDoubles) seq += 1;
+
+            tx.set(cfgRef, {
+              ...state.settings,
+              nextPlayerSeq: seq
+            }, { merge: true });
+
+            tx.set(entryRef, {
+              id: entryId,
+              playerId,
+              partnerId,
+              format,
+              category,
+              playerName,
+              playerAge,
+              playerPhone,
+              partnerName,
+              partnerAge,
+              partnerPhone,
+              createdAt: new Date().toISOString()
+            });
+          });
+        } catch (err) {
+          console.error('Registration transaction error:', err);
+          showToast('Could not save registration to cloud.', 'error');
+          return;
+        }
+      } else {
+        playerId = allocatePlayerId();
+        partnerId = isDoubles ? allocatePlayerId() : '';
+        state.entries.push({
+          id: entryId,
+          playerId,
+          partnerId,
+          format,
+          category,
+          playerName,
+          playerAge,
+          playerPhone,
+          partnerName,
+          partnerAge,
+          partnerPhone,
+          createdAt: new Date().toISOString()
+        });
+        updateHeaderAndStats();
+      }
+
+      document.getElementById('registration-form').classList.add('hidden');
+      const successBox = document.getElementById('registration-success-box');
+      successBox.classList.remove('hidden');
+
+      const summaryText = isDoubles
+        ? `Team ${playerName} (${playerId}) & ${partnerName} (${partnerId}) registered for ${format} — ${category}.`
+        : `${playerName} (ID: ${playerId}) registered for ${format} — ${category}.`;
+      document.getElementById('reg-success-summary').textContent = summaryText;
+
+      showToast('Player registered & synced!');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function resetRegistrationForm() {
+      const form = document.getElementById('registration-form');
+      form.reset();
+      togglePartnerFields();
+      form.classList.remove('hidden');
+      document.getElementById('registration-success-box').classList.add('hidden');
+    }
+
+    function setDashboardViewMode(mode) {
+      state.dashboardViewMode = mode;
+      const cardsBtn = document.getElementById('view-mode-cards');
+      const bracketBtn = document.getElementById('view-mode-bracket');
+      const cardsContainer = document.getElementById('dashboard-rounds-container');
+      const bracketContainer = document.getElementById('dashboard-bracket-container');
+
+      if (mode === 'bracket') {
+        bracketBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition';
+        cardsBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+        cardsContainer.classList.add('hidden');
+        bracketContainer.classList.remove('hidden');
+      } else {
+        cardsBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition';
+        bracketBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+        bracketContainer.classList.add('hidden');
+        cardsContainer.classList.remove('hidden');
+      }
+      renderDashboard();
+    }
+
+    function setDashboardFilter(type, value) {
+      state.filters[type] = value;
+
+      if (type === 'format') {
+        document.querySelectorAll('.dash-format-btn').forEach(btn => {
+          const isMatch = btn.getAttribute('data-filter-format') === value;
+          btn.className = isMatch
+            ? 'dash-format-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-court-600 text-white transition'
+            : 'dash-format-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+        });
+      }
+      renderDashboard();
+    }
+
+    function renderBracketTree(filteredMatches) {
+      const container = document.getElementById('dashboard-bracket-container');
+      if (!container) return;
+
+      if (filteredMatches.length === 0) {
+        container.innerHTML = `<div class="py-10 text-center text-xs text-slate-500">No matches available for the selected filter to build a bracket tree.</div>`;
+        return;
+      }
+
+      const byRound = {};
+      filteredMatches.forEach(m => {
+        const r = m.round || 1;
+        if (!byRound[r]) byRound[r] = [];
+        byRound[r].push(m);
+      });
+
+      const roundKeys = Object.keys(byRound).sort((a, b) => Number(a) - Number(b));
+
+      container.innerHTML = `
+        <div class="min-w-[680px] flex items-stretch gap-6">
+          ${roundKeys.map(r => `
+            <div class="flex-1 space-y-4">
+              <div class="bg-slate-900 text-white rounded-xl px-3.5 py-2 text-xs font-extrabold flex items-center justify-between">
+                <span>Round ${r}</span>
+                <span class="text-court-400">${byRound[r].length} Match(es)</span>
+              </div>
+              <div class="space-y-4">
+                ${byRound[r].map(m => {
+                  const s = m.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+                  const winA = m.status === 'completed' && m.winnerId === m.teamAId;
+                  const winB = m.status === 'completed' && m.winnerId === m.teamBId;
+                  return `
+                    <div class="border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/60 shadow-xs">
+                      <div class="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[10px] font-bold text-slate-600">
+                        <span>${escapeHtml(m.format)} • ${escapeHtml(m.court || 'Court 1')}</span>
+                        <span class="uppercase ${m.status === 'live' ? 'text-rose-600' : m.status === 'completed' ? 'text-court-700' : ''}">${m.status}</span>
+                      </div>
+                      <div class="divide-y divide-slate-200 text-xs">
+                        <div class="px-3 py-2 flex items-center justify-between ${winA ? 'bg-court-50 font-extrabold text-court-900' : 'text-slate-800 font-semibold'}">
+                          <span class="truncate pr-2">${escapeHtml(getEntryDisplayName(m.teamAId, false))}</span>
+                          <span class="font-mono text-[11px] shrink-0">${s.s1[0]}/${s.s2[0]}/${s.s3[0]}</span>
+                        </div>
+                        <div class="px-3 py-2 flex items-center justify-between ${winB ? 'bg-court-50 font-extrabold text-court-900' : 'text-slate-800 font-semibold'}">
+                          <span class="truncate pr-2">${escapeHtml(getEntryDisplayName(m.teamBId, false))}</span>
+                          <span class="font-mono text-[11px] shrink-0">${s.s1[1]}/${s.s2[1]}/${s.s3[1]}</span>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderDashboard() {
+      const rounds = [...new Set(state.matches.map(m => m.round || 1))].sort((a, b) => a - b);
+      const roundSelect = document.getElementById('dash-round-filter');
+      if (roundSelect) {
+        const currentVal = state.filters.round;
+        roundSelect.innerHTML = `<option value="ALL">All Rounds</option>` +
+          rounds.map(r => `<option value="${r}" ${String(currentVal) === String(r) ? 'selected' : ''}>Round ${r}</option>`).join('');
+      }
+
+      const completedWithWinners = state.matches.filter(m => m.status === 'completed' && m.winnerId && m.winnerId !== 'BYE');
+      const spotlight = document.getElementById('winners-spotlight');
+      const tickerList = document.getElementById('winners-ticker-list');
+      if (completedWithWinners.length > 0) {
+        spotlight.classList.remove('hidden');
+        tickerList.innerHTML = completedWithWinners.slice(-6).reverse().map(m => `
+          <div class="bg-white border border-amber-200/80 rounded-xl p-3 flex items-center justify-between gap-2 shadow-xs">
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase text-amber-700">Round ${m.round} • ${escapeHtml(m.format)} (${escapeHtml(m.category)})</div>
+              <div class="font-bold text-xs text-slate-900 truncate mt-0.5">${escapeHtml(getEntryDisplayName(m.winnerId, true))}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg bg-court-100 text-court-800 text-[10px] font-extrabold shrink-0">WINNER</span>
+          </div>
+        `).join('');
+      } else {
+        spotlight.classList.add('hidden');
+      }
+
+      const filtered = state.matches.filter(m => {
+        if (state.filters.format !== 'ALL' && m.format !== state.filters.format) return false;
+        if (state.filters.category !== 'ALL' && m.category !== state.filters.category) return false;
+        if (state.filters.round !== 'ALL' && String(m.round) !== String(state.filters.round)) return false;
+        return true;
+      });
+
+      if (state.dashboardViewMode === 'bracket') {
+        renderBracketTree(filtered);
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      const container = document.getElementById('dashboard-rounds-container');
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
+              <i data-lucide="calendar-x" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-extrabold text-slate-900 text-base">No Matches Scheduled Yet</h3>
+            <p class="text-xs text-slate-500 max-w-md mx-auto">Register players or sign in to Organizer to generate Round 1 fixtures across Singles, Doubles, and Mixed Doubles.</p>
+          </div>
+        `;
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      const groupedByRound = {};
+      filtered.forEach(m => {
+        const r = m.round || 1;
+        if (!groupedByRound[r]) groupedByRound[r] = [];
+        groupedByRound[r].push(m);
+      });
+
+      const sortedRounds = Object.keys(groupedByRound).map(Number).sort((a, b) => a - b);
+      container.innerHTML = sortedRounds.map(r => {
+        const roundMatches = groupedByRound[r];
+        return `
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="px-3 py-1 rounded-xl bg-slate-900 text-white text-xs font-extrabold">ROUND ${r}</span>
+                <span class="text-xs font-semibold text-slate-500">${roundMatches.length} Match${roundMatches.length > 1 ? 'es' : ''}</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${roundMatches.map(m => renderMatchCard(m, false)).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function evaluateSet3State(scores) {
+      const s1a = Number(scores?.s1?.[0] || 0);
+      const s1b = Number(scores?.s1?.[1] || 0);
+      const s2a = Number(scores?.s2?.[0] || 0);
+      const s2b = Number(scores?.s2?.[1] || 0);
+
+      let setsA = 0;
+      let setsB = 0;
+      if (s1a > 0 || s1b > 0) {
+        if (s1a > s1b) setsA++;
+        else if (s1b > s1a) setsB++;
+      }
+      if (s2a > 0 || s2b > 0) {
+        if (s2a > s2b) setsA++;
+        else if (s2b > s2a) setsB++;
+      }
+
+      if (setsA === 2 || setsB === 2) {
+        return { cancelled: true, decider: false, setsA, setsB };
+      }
+      if (setsA === 1 && setsB === 1) {
+        return { cancelled: false, decider: true, setsA, setsB };
+      }
+      return { cancelled: false, decider: false, setsA, setsB };
+    }
+
+    function renderMatchCard(match, isAdmin) {
+      const s = match.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+      const set3Info = evaluateSet3State(s);
+      const isWinnerA = match.status === 'completed' && match.winnerId === match.teamAId;
+      const isWinnerB = match.status === 'completed' && match.winnerId === match.teamBId;
+
+      let statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">SCHEDULED</span>`;
+      if (match.status === 'live') {
+        statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-600 animate-ping"></span>LIVE</span>`;
+      } else if (match.status === 'completed') {
+        statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-court-100 text-court-800">COMPLETED</span>`;
+      }
+
+      const showSet3 = Number(state.settings.bestOf) === 3;
+      const set3CellA = set3Info.cancelled
+        ? `<span class="text-[10px] font-bold text-slate-400 line-through">N/A</span>`
+        : `<span class="font-mono font-bold ${s.s3[0] > s.s3[1] ? 'text-court-700' : 'text-slate-700'}">${s.s3[0]}</span>`;
+      const set3CellB = set3Info.cancelled
+        ? `<span class="text-[10px] font-bold text-slate-400 line-through">N/A</span>`
+        : `<span class="font-mono font-bold ${s.s3[1] > s.s3[0] ? 'text-court-700' : 'text-slate-700'}">${s.s3[1]}</span>`;
+
+      const adminControls = isAdmin ? `
+        <div class="pt-3 mt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="openScoreModal('${match.id}')" class="px-3 py-1.5 rounded-xl bg-court-600 hover:bg-court-700 text-white text-xs font-bold flex items-center gap-1 transition">
+              <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+              <span>Edit Score</span>
+            </button>
+            <button onclick="openCustomMatchModal('${match.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition">
+              <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+              <span>Swap / Edit</span>
+            </button>
+          </div>
+          <button onclick="deleteMatch('${match.id}')" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Delete Match">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      ` : '';
+
+      return `
+        <div class="match-card-hover bg-white rounded-2xl border ${match.status === 'live' ? 'border-rose-300 ring-2 ring-rose-100' : 'border-slate-200/90'} p-4 sm:p-5 shadow-sm hover:shadow-md transition">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold">R${match.round}</span>
+              <span class="px-2 py-0.5 rounded-md bg-court-50 text-court-800 border border-court-200 text-[10px] font-bold">${escapeHtml(match.format)}</span>
+              <span class="text-[11px] font-semibold text-slate-500">${escapeHtml(match.category)} • ${escapeHtml(match.court || 'Court 1')}</span>
+            </div>
+            ${statusBadge}
+          </div>
+
+          <div class="mt-3 space-y-2.5">
+            <div class="grid grid-cols-12 text-[10px] font-bold uppercase text-slate-400 px-2">
+              <div class="col-span-7">Competitor</div>
+              <div class="col-span-5 grid ${showSet3 ? 'grid-cols-3' : 'grid-cols-1'} text-center">
+                <span>S1</span>
+                ${showSet3 ? `<span>S2</span><span>${set3Info.cancelled ? 'S3 (Off)' : set3Info.decider ? 'S3*' : 'S3'}</span>` : ''}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-12 items-center px-2.5 py-2 rounded-xl ${isWinnerA ? 'bg-court-50 border border-court-200' : 'bg-slate-50/70'}">
+              <div class="col-span-7 flex items-center gap-2 min-w-0 pr-2">
+                ${isWinnerA ? '<i data-lucide="trophy" class="w-4 h-4 text-amber-500 shrink-0"></i>' : ''}
+                <span class="text-xs sm:text-sm font-bold ${isWinnerA ? 'text-court-900' : 'text-slate-800'} truncate">${escapeHtml(getEntryDisplayName(match.teamAId, true))}</span>
+              </div>
+              <div class="col-span-5 grid ${showSet3 ? 'grid-cols-3' : 'grid-cols-1'} text-center text-xs sm:text-sm">
+                <span class="font-mono font-bold ${s.s1[0] > s.s1[1] ? 'text-court-700' : 'text-slate-700'}">${s.s1[0]}</span>
+                ${showSet3 ? `
+                  <span class="font-mono font-bold ${s.s2[0] > s.s2[1] ? 'text-court-700' : 'text-slate-700'}">${s.s2[0]}</span>
+                  ${set3CellA}
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-12 items-center px-2.5 py-2 rounded-xl ${isWinnerB ? 'bg-court-50 border border-court-200' : 'bg-slate-50/70'}">
+              <div class="col-span-7 flex items-center gap-2 min-w-0 pr-2">
+                ${isWinnerB ? '<i data-lucide="trophy" class="w-4 h-4 text-amber-500 shrink-0"></i>' : ''}
+                <span class="text-xs sm:text-sm font-bold ${isWinnerB ? 'text-court-900' : 'text-slate-800'} truncate">${escapeHtml(getEntryDisplayName(match.teamBId, true))}</span>
+              </div>
+              <div class="col-span-5 grid ${showSet3 ? 'grid-cols-3' : 'grid-cols-1'} text-center text-xs sm:text-sm">
+                <span class="font-mono font-bold ${s.s1[1] > s.s1[0] ? 'text-court-700' : 'text-slate-700'}">${s.s1[1]}</span>
+                ${showSet3 ? `
+                  <span class="font-mono font-bold ${s.s2[1] > s.s2[0] ? 'text-court-700' : 'text-slate-700'}">${s.s2[1]}</span>
+                  ${set3CellB}
+                ` : ''}
+              </div>
+            </div>
+          </div>
+
+          ${set3Info.cancelled && showSet3 ? `<div class="mt-2 text-[11px] font-semibold text-slate-500 px-1">Set 3 cancelled — won in straight sets (2–0).</div>` : ''}
+          ${set3Info.decider && showSet3 && match.status !== 'completed' ? `<div class="mt-2 text-[11px] font-bold text-amber-700 px-1">1–1 Tie! Set 3 Decider Active (15 pts, extendable to 21).</div>` : ''}
+
+          ${adminControls}
+        </div>
+      `;
+    }
+
+    function renderPlayerShowcase() {
+      const search = (document.getElementById('player-search-input')?.value || '').toLowerCase().trim();
+      const formatFilter = document.getElementById('player-format-filter')?.value || 'ALL';
+      const catFilter = document.getElementById('player-category-filter')?.value || 'ALL';
+
+      const statsList = state.entries.map(entry => {
+        let played = 0;
+        let wins = 0;
+        let losses = 0;
+        let setsWon = 0;
+        let setsLost = 0;
+        let totalPoints = 0;
+        let maxRound = 1;
+        const setSummaries = [];
+
+        state.matches.forEach(m => {
+          const isA = m.teamAId === entry.id;
+          const isB = m.teamBId === entry.id;
+          if (!isA && !isB) return;
+
+          maxRound = Math.max(maxRound, m.round || 1);
+          const s = m.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+          const set3Info = evaluateSet3State(s);
+
+          const myS1 = isA ? Number(s.s1[0] || 0) : Number(s.s1[1] || 0);
+          const oppS1 = isA ? Number(s.s1[1] || 0) : Number(s.s1[0] || 0);
+          const myS2 = isA ? Number(s.s2[0] || 0) : Number(s.s2[1] || 0);
+          const oppS2 = isA ? Number(s.s2[1] || 0) : Number(s.s2[0] || 0);
+          const myS3 = (!set3Info.cancelled) ? (isA ? Number(s.s3[0] || 0) : Number(s.s3[1] || 0)) : 0;
+          const oppS3 = (!set3Info.cancelled) ? (isA ? Number(s.s3[1] || 0) : Number(s.s3[0] || 0)) : 0;
+
+          if (myS1 > oppS1) setsWon++; else if (oppS1 > myS1) setsLost++;
+          if (myS2 > oppS2) setsWon++; else if (oppS2 > myS2) setsLost++;
+          if (!set3Info.cancelled) {
+            if (myS3 > oppS3) setsWon++; else if (oppS3 > myS3) setsLost++;
+          }
+
+          totalPoints += (myS1 + myS2 + myS3);
+
+          if (m.status === 'completed') {
+            played++;
+            if (m.winnerId === entry.id) wins++;
+            else losses++;
+          }
+
+          if (myS1 || oppS1 || myS2 || oppS2 || myS3 || oppS3) {
+            const parts = [`${myS1}-${oppS1}`];
+            if (Number(state.settings.bestOf) === 3) {
+              parts.push(`${myS2}-${oppS2}`);
+              if (!set3Info.cancelled && (myS3 > 0 || oppS3 > 0)) {
+                parts.push(`${myS3}-${oppS3}`);
+              }
+            }
+            setSummaries.push(`R${m.round}: (${parts.join(', ')})`);
+          }
+        });
+
+        return {
+          entry,
+          played,
+          wins,
+          losses,
+          setsWon,
+          setsLost,
+          totalPoints,
+          maxRound,
+          setSummaries
+        };
+      });
+
+      const filtered = statsList
+        .filter(item => {
+          if (formatFilter !== 'ALL' && item.entry.format !== formatFilter) return false;
+          if (catFilter !== 'ALL' && item.entry.category !== catFilter) return false;
+          if (search) {
+            const hay = `${item.entry.playerName} ${item.entry.partnerName} ${item.entry.playerId} ${item.entry.partnerId}`.toLowerCase();
+            if (!hay.includes(search)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => b.wins - a.wins || b.totalPoints - a.totalPoints || a.losses - b.losses);
+
+      const tbody = document.getElementById('player-showcase-tbody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-xs text-slate-400">No players match your filter criteria.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((item, idx) => {
+        const rank = idx + 1;
+        const rankBadge = rank === 1
+          ? `<span class="text-base">🥇</span>`
+          : rank === 2
+          ? `<span class="text-base">🥈</span>`
+          : rank === 3
+          ? `<span class="text-base">🥉</span>`
+          : `<span class="text-xs font-bold text-slate-500 pl-2">${rank}</span>`;
+
+        const idTag = item.entry.format === 'Singles'
+          ? `<span class="text-[11px] font-mono text-court-700 font-bold">${escapeHtml(item.entry.playerId)}</span>`
+          : `<span class="text-[11px] font-mono text-court-700 font-bold">${escapeHtml(item.entry.playerId)} & ${escapeHtml(item.entry.partnerId)}</span>`;
+
+        return `
+          <tr onclick="openPlayerProfileModal('${item.entry.id}')" class="hover:bg-court-50/70 cursor-pointer transition">
+            <td class="py-3.5 px-4">${rankBadge}</td>
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-slate-900 text-xs sm:text-sm underline decoration-slate-300 underline-offset-2">${escapeHtml(getEntryDisplayName(item.entry.id, false))}</div>
+              <div>${idTag}</div>
+            </td>
+            <td class="py-3.5 px-4">
+              <span class="px-2 py-0.5 rounded-md bg-court-50 text-court-800 border border-court-200 text-[11px] font-bold">${escapeHtml(item.entry.format)}</span>
+              <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(item.entry.category)}</div>
+            </td>
+            <td class="py-3.5 px-4 text-center font-bold text-xs text-slate-700">Round ${item.maxRound}</td>
+            <td class="py-3.5 px-4 text-center font-semibold text-xs text-slate-700">${item.played}</td>
+            <td class="py-3.5 px-4 text-center font-bold text-xs">
+              <span class="text-court-700">${item.wins}W</span> - <span class="text-rose-600">${item.losses}L</span>
+            </td>
+            <td class="py-3.5 px-4 text-xs font-mono text-slate-600">
+              ${item.setSummaries.length ? item.setSummaries.join(' • ') : '<span class="text-slate-400 font-sans">No sets played</span>'}
+            </td>
+            <td class="py-3.5 px-4 text-right font-extrabold text-sm text-slate-900">${item.totalPoints}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openPlayerProfileModal(entryId) {
+      const entry = state.entries.find(e => e.id === entryId);
+      if (!entry) return;
+
+      let played = 0, wins = 0, setsWon = 0, setsLost = 0, totalPoints = 0;
+      const related = state.matches.filter(m => m.teamAId === entryId || m.teamBId === entryId);
+
+      related.forEach(m => {
+        const isA = m.teamAId === entryId;
+        const s = m.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+        const set3Info = evaluateSet3State(s);
+        const myS1 = isA ? Number(s.s1[0] || 0) : Number(s.s1[1] || 0);
+        const oppS1 = isA ? Number(s.s1[1] || 0) : Number(s.s1[0] || 0);
+        const myS2 = isA ? Number(s.s2[0] || 0) : Number(s.s2[1] || 0);
+        const oppS2 = isA ? Number(s.s2[1] || 0) : Number(s.s2[0] || 0);
+        const myS3 = (!set3Info.cancelled) ? (isA ? Number(s.s3[0] || 0) : Number(s.s3[1] || 0)) : 0;
+        const oppS3 = (!set3Info.cancelled) ? (isA ? Number(s.s3[1] || 0) : Number(s.s3[0] || 0)) : 0;
+
+        if (myS1 > oppS1) setsWon++; else if (oppS1 > myS1) setsLost++;
+        if (myS2 > oppS2) setsWon++; else if (oppS2 > myS2) setsLost++;
+        if (!set3Info.cancelled) {
+          if (myS3 > oppS3) setsWon++; else if (oppS3 > myS3) setsLost++;
+        }
+        totalPoints += (myS1 + myS2 + myS3);
+        if (m.status === 'completed') {
+          played++;
+          if (m.winnerId === entryId) wins++;
+        }
+      });
+
+      const ids = entry.partnerId ? `${entry.playerId} & ${entry.partnerId}` : entry.playerId;
+      document.getElementById('profile-modal-id').textContent = `${ids} • ${entry.format} (${entry.category})`;
+      document.getElementById('profile-modal-name').textContent = getEntryDisplayName(entryId, false);
+      document.getElementById('profile-win-rate').textContent = played > 0 ? `${Math.round((wins / played) * 100)}%` : '0%';
+      document.getElementById('profile-sets').textContent = `${setsWon}-${setsLost}`;
+      document.getElementById('profile-points').textContent = totalPoints;
+
+      const logEl = document.getElementById('profile-match-log');
+      if (related.length === 0) {
+        logEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">No matches played yet.</div>`;
+      } else {
+        logEl.innerHTML = related.map(m => {
+          const isA = m.teamAId === entryId;
+          const oppId = isA ? m.teamBId : m.teamAId;
+          const s = m.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+          const scoreLine = isA
+            ? `${s.s1[0]}-${s.s1[1]}, ${s.s2[0]}-${s.s2[1]}, ${s.s3[0]}-${s.s3[1]}`
+            : `${s.s1[1]}-${s.s1[0]}, ${s.s2[1]}-${s.s2[0]}, ${s.s3[1]}-${s.s3[0]}`;
+          const outcome = m.status !== 'completed'
+            ? `<span class="text-amber-600 font-bold uppercase">${m.status}</span>`
+            : m.winnerId === entryId
+            ? `<span class="text-court-700 font-extrabold">WON</span>`
+            : `<span class="text-rose-600 font-extrabold">LOST</span>`;
+
+          return `
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <div class="font-bold text-slate-900">vs ${escapeHtml(getEntryDisplayName(oppId, false))}</div>
+                <div class="text-[11px] text-slate-500">Round ${m.round} • ${scoreLine}</div>
+              </div>
+              <div>${outcome}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('player-profile-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closePlayerProfileModal() {
+      document.getElementById('player-profile-modal').classList.add('hidden');
+    }
+
+    function openH2HModal() {
+      const selA = document.getElementById('h2h-select-a');
+      const selB = document.getElementById('h2h-select-b');
+      const opts = state.entries.map(e =>
+        `<option value="${e.id}">${escapeHtml(getEntryDisplayName(e.id, true))} (${escapeHtml(e.format)})</option>`
+      ).join('');
+      selA.innerHTML = opts;
+      selB.innerHTML = opts;
+      if (state.entries.length > 1) selB.selectedIndex = 1;
+      renderH2HComparison();
+      document.getElementById('h2h-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeH2HModal() {
+      document.getElementById('h2h-modal').classList.add('hidden');
+    }
+
+    function renderH2HComparison() {
+      const idA = document.getElementById('h2h-select-a').value;
+      const idB = document.getElementById('h2h-select-b').value;
+      const body = document.getElementById('h2h-comparison-body');
+      if (!idA || !idB) return;
+
+      const calc = (eid) => {
+        let wins = 0, losses = 0, pts = 0;
+        state.matches.forEach(m => {
+          const isA = m.teamAId === eid;
+          const isB = m.teamBId === eid;
+          if (!isA && !isB) return;
+          const s = m.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+          pts += isA ? (s.s1[0] + s.s2[0] + s.s3[0]) : (s.s1[1] + s.s2[1] + s.s3[1]);
+          if (m.status === 'completed') {
+            if (m.winnerId === eid) wins++; else losses++;
+          }
+        });
+        return { wins, losses, pts };
+      };
+
+      const a = calc(idA);
+      const b = calc(idB);
+      const direct = state.matches.filter(m =>
+        (m.teamAId === idA && m.teamBId === idB) || (m.teamAId === idB && m.teamBId === idA)
+      );
+      const h2hA = direct.filter(m => m.status === 'completed' && m.winnerId === idA).length;
+      const h2hB = direct.filter(m => m.status === 'completed' && m.winnerId === idB).length;
+
+      body.innerHTML = `
+        <div class="grid grid-cols-3 text-center items-center font-extrabold pb-2 border-b border-slate-200">
+          <div class="text-court-700 truncate">${escapeHtml(getEntryDisplayName(idA, false))}</div>
+          <div class="text-[11px] uppercase text-slate-400">Metric</div>
+          <div class="text-slate-900 truncate">${escapeHtml(getEntryDisplayName(idB, false))}</div>
+        </div>
+        <div class="grid grid-cols-3 text-center items-center py-1">
+          <div class="font-extrabold text-sm">${h2hA}</div>
+          <div class="text-slate-500">Direct H2H Wins</div>
+          <div class="font-extrabold text-sm">${h2hB}</div>
+        </div>
+        <div class="grid grid-cols-3 text-center items-center py-1">
+          <div class="font-bold">${a.wins}W - ${a.losses}L</div>
+          <div class="text-slate-500">Tournament Record</div>
+          <div class="font-bold">${b.wins}W - ${b.losses}L</div>
+        </div>
+        <div class="grid grid-cols-3 text-center items-center py-1">
+          <div class="font-mono font-extrabold">${a.pts}</div>
+          <div class="text-slate-500">Total Points Scored</div>
+          <div class="font-mono font-extrabold">${b.pts}</div>
+        </div>
+      `;
+    }
+
+    function togglePinVisibility() {
+      const input = document.getElementById('admin-pin-input');
+      const icon = document.getElementById('pin-eye-icon');
+      if (!input) return;
+      const isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+      if (icon) {
+        icon.setAttribute('data-lucide', isPassword ? 'eye-off' : 'eye');
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    async function unlockAdmin(e) {
+      e.preventDefault();
+      const email = document.getElementById('admin-email-input').value.trim();
+      const password = document.getElementById('admin-pin-input').value;
+
+      if (!email || !password) {
+        showToast('Enter both Organizer email and password.', 'error');
+        return;
+      }
+
+      if (!isFirebaseReady || !firebaseAuth) {
+        showToast('Paste your FIREBASE_CONFIG in index.html first to sign in with Firebase Auth.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('admin-login-btn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      try {
+        const { signInWithEmailAndPassword } = window.__FIREBASE_SDK__;
+        await signInWithEmailAndPassword(firebaseAuth, email, password);
+        document.getElementById('admin-pin-input').value = '';
+        showToast('Signed in to Starline Organizer Panel!');
+      } catch (err) {
+        console.error('Organizer auth failed:', err);
+        showToast('Invalid Organizer email or password.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In to Organizer Panel';
+      }
+    }
+
+    async function lockAdmin() {
+      detachFirestoreListeners();
+      if (isFirebaseReady && firebaseAuth && currentUser) {
+        try {
+          const { signOut } = window.__FIREBASE_SDK__;
+          await signOut(firebaseAuth);
+        } catch (err) {
+          console.error('Sign out error:', err);
+        }
+      }
+      currentUser = null;
+      state.isAdminUnlocked = false;
+      renderAdminPanel();
+      updateHeaderAndStats();
+      showToast('Signed out of Organizer Panel.');
+    }
+
+    function renderAdminPanel() {
+      const gate = document.getElementById('admin-pin-gate');
+      const content = document.getElementById('admin-panel-content');
+      if (!state.isAdminUnlocked) {
+        gate.classList.remove('hidden');
+        content.classList.add('hidden');
+        return;
+      }
+      gate.classList.add('hidden');
+      content.classList.remove('hidden');
+      document.getElementById('admin-roster-count').textContent = state.entries.length;
+      switchAdminSubTab(state.adminSubTab);
+    }
+
+    function renderAdminMatches() {
+      const rounds = [...new Set(state.matches.map(m => m.round || 1))].sort((a, b) => a - b);
+      const rSelect = document.getElementById('admin-match-round-filter');
+      const prevRound = rSelect.value;
+      rSelect.innerHTML = `<option value="ALL">All Rounds</option>` +
+        rounds.map(r => `<option value="${r}" ${prevRound === String(r) ? 'selected' : ''}>Round ${r}</option>`).join('');
+
+      const fmtFilter = document.getElementById('admin-match-format-filter').value;
+      const rndFilter = rSelect.value;
+
+      const filtered = state.matches.filter(m => {
+        if (fmtFilter !== 'ALL' && m.format !== fmtFilter) return false;
+        if (rndFilter !== 'ALL' && String(m.round) !== String(rndFilter)) return false;
+        return true;
+      });
+
+      const list = document.getElementById('admin-matches-list');
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No matches found. Click <strong>Generate Round 1</strong> above to create pairings for all registered players.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(m => renderMatchCard(m, true)).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderAdminRoster() {
+      document.getElementById('admin-roster-count').textContent = state.entries.length;
+      const tbody = document.getElementById('admin-roster-tbody');
+      if (state.entries.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">No players registered yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = state.entries.map(entry => {
+        const ids = entry.partnerId ? `${entry.playerId} & ${entry.partnerId}` : entry.playerId;
+        const ages = entry.partnerAge ? `${entry.playerAge} & ${entry.partnerAge} yrs` : `${entry.playerAge} yrs`;
+        const phones = [entry.playerPhone, entry.partnerPhone].filter(Boolean).join(' / ');
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-3 font-mono text-xs font-bold text-court-700">${escapeHtml(ids)}</td>
+            <td class="py-3 px-3 font-bold text-xs text-slate-900">${escapeHtml(getEntryDisplayName(entry.id, false))}</td>
+            <td class="py-3 px-3 text-xs text-slate-600">
+              <div>${escapeHtml(ages)}</div>
+              ${phones ? `<div class="text-[11px] text-slate-400">${escapeHtml(phones)}</div>` : ''}
+            </td>
+            <td class="py-3 px-3 text-xs font-semibold text-slate-700">${escapeHtml(entry.format)}</td>
+            <td class="py-3 px-3 text-xs text-slate-600">${escapeHtml(entry.category)}</td>
+            <td class="py-3 px-3 text-right">
+              <button onclick="deleteEntry('${entry.id}')" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function deleteEntry(entryId) {
+      openConfirmModal('Remove Player Entry?', 'This will remove the player/team from the tournament roster.', async () => {
+        if (isFirebaseReady && firestoreDb) {
+          const { deleteDoc } = window.__FIREBASE_SDK__;
+          await deleteDoc(getPublicDocRef('entries', entryId));
+        } else {
+          state.entries = state.entries.filter(e => e.id !== entryId);
+          updateHeaderAndStats();
+          renderAdminRoster();
+        }
+        showToast('Entry removed.');
+      });
+    }
+
+    function deleteMatch(matchId) {
+      openConfirmModal('Delete Match?', 'Are you sure you want to delete this match fixture?', async () => {
+        if (isFirebaseReady && firestoreDb) {
+          const { deleteDoc } = window.__FIREBASE_SDK__;
+          await deleteDoc(getPublicDocRef('matches', matchId));
+        } else {
+          state.matches = state.matches.filter(m => m.id !== matchId);
+          updateHeaderAndStats();
+          renderAdminMatches();
+        }
+        showToast('Match deleted.');
+      });
+    }
+
+    function generateRound1Matches() {
+      if (state.entries.length < 2) {
+        showToast('Register at least 2 entries to generate matches.', 'error');
+        return;
+      }
+
+      const executeGeneration = async () => {
+        const oldR1 = state.matches.filter(m => m.round === 1);
+        const remainingMatches = state.matches.filter(m => m.round !== 1);
+        const generated = [];
+
+        const groups = {};
+        state.entries.forEach(entry => {
+          const key = `${entry.format}|||${entry.category}`;
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(entry);
+        });
+
+        let courtCounter = 1;
+
+        Object.entries(groups).forEach(([key, list]) => {
+          const [format, category] = key.split('|||');
+          const shuffled = [...list].sort(() => Math.random() - 0.5);
+
+          for (let i = 0; i < shuffled.length; i += 2) {
+            const teamA = shuffled[i];
+            const teamB = shuffled[i + 1] || null;
+            const isBye = !teamB;
+
+            generated.push({
+              id: 'MAT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+              round: 1,
+              format,
+              category,
+              court: `Court ${((courtCounter - 1) % 4) + 1}`,
+              teamAId: teamA.id,
+              teamBId: isBye ? 'BYE' : teamB.id,
+              scores: { s1: [0, 0], s2: [0, 0], s3: [0, 0] },
+              status: isBye ? 'completed' : 'scheduled',
+              winnerId: isBye ? teamA.id : ''
+            });
+            courtCounter++;
+          }
+        });
+
+        if (isFirebaseReady && firestoreDb) {
+          const { setDoc, deleteDoc } = window.__FIREBASE_SDK__;
+          await Promise.all(oldR1.map(m => deleteDoc(getPublicDocRef('matches', m.id))));
+          await Promise.all(generated.map(m => setDoc(getPublicDocRef('matches', m.id), m)));
+        } else {
+          state.matches = [...remainingMatches, ...generated];
+          updateHeaderAndStats();
+          renderAdminMatches();
+        }
+
+        showToast(`Generated ${generated.length} Round 1 matches across all formats!`);
+      };
+
+      const hasExistingR1 = state.matches.some(m => m.round === 1);
+      if (hasExistingR1) {
+        openConfirmModal('Regenerate Round 1?', 'Existing Round 1 pairings and scores will be replaced.', executeGeneration);
+      } else {
+        executeGeneration();
+      }
+    }
+
+    async function generateNextRoundMatches() {
+      if (state.matches.length === 0) {
+        showToast('Generate Round 1 first.', 'error');
+        return;
+      }
+
+      const currentMaxRound = state.matches.reduce((max, m) => Math.max(max, m.round || 1), 1);
+      const currentRoundMatches = state.matches.filter(m => m.round === currentMaxRound);
+      const incomplete = currentRoundMatches.filter(m => m.status !== 'completed' || !m.winnerId);
+
+      if (incomplete.length > 0) {
+        showToast(`Complete all ${incomplete.length} remaining Round ${currentMaxRound} match(es) first.`, 'error');
+        return;
+      }
+
+      const groups = {};
+      currentRoundMatches.forEach(m => {
+        const key = `${m.format}|||${m.category}`;
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(m.winnerId);
+      });
+
+      const createdMatches = [];
+      let courtCounter = 1;
+
+      Object.entries(groups).forEach(([key, winners]) => {
+        if (winners.length < 2) return;
+        const [format, category] = key.split('|||');
+
+        for (let i = 0; i < winners.length; i += 2) {
+          const teamAId = winners[i];
+          const teamBId = winners[i + 1] || 'BYE';
+          const isBye = teamBId === 'BYE';
+
+          createdMatches.push({
+            id: 'MAT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            round: currentMaxRound + 1,
+            format,
+            category,
+            court: `Court ${((courtCounter - 1) % 4) + 1}`,
+            teamAId,
+            teamBId,
+            scores: { s1: [0, 0], s2: [0, 0], s3: [0, 0] },
+            status: isBye ? 'completed' : 'scheduled',
+            winnerId: isBye ? teamAId : ''
+          });
+          courtCounter++;
+        }
+      });
+
+      if (createdMatches.length === 0) {
+        showToast('All tournament brackets have reached their final champions!', 'info');
+        return;
+      }
+
+      if (isFirebaseReady && firestoreDb) {
+        const { setDoc } = window.__FIREBASE_SDK__;
+        await Promise.all(createdMatches.map(m => setDoc(getPublicDocRef('matches', m.id), m)));
+      } else {
+        state.matches.push(...createdMatches);
+        updateHeaderAndStats();
+        renderAdminMatches();
+      }
+
+      showToast(`Created ${createdMatches.length} matches for Round ${currentMaxRound + 1}!`);
+    }
+
+    function openScoreModal(matchId) {
+      const match = state.matches.find(m => m.id === matchId);
+      if (!match) return;
+
+      document.getElementById('score-modal-match-id').value = match.id;
+      document.getElementById('score-modal-meta').textContent = `Round ${match.round} • ${match.format} (${match.category})`;
+      document.getElementById('score-team-a-name').textContent = getEntryDisplayName(match.teamAId, true);
+      document.getElementById('score-team-b-name').textContent = getEntryDisplayName(match.teamBId, true);
+
+      const s = match.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+      document.getElementById('score-a-s1').value = s.s1[0] || 0;
+      document.getElementById('score-b-s1').value = s.s1[1] || 0;
+      document.getElementById('score-a-s2').value = s.s2[0] || 0;
+      document.getElementById('score-b-s2').value = s.s2[1] || 0;
+      document.getElementById('score-a-s3').value = s.s3[0] || 0;
+      document.getElementById('score-b-s3').value = s.s3[1] || 0;
+
+      const isBestOf3 = Number(state.settings.bestOf) === 3;
+      document.querySelectorAll('.set-col-2, .set-col-3').forEach(el => el.classList.toggle('hidden', !isBestOf3));
+
+      document.getElementById('score-modal-status').value = match.status || 'scheduled';
+
+      const winnerSelect = document.getElementById('score-modal-winner');
+      winnerSelect.innerHTML = `
+        <option value="">-- Pending / Auto --</option>
+        <option value="${match.teamAId}">${escapeHtml(getEntryDisplayName(match.teamAId, true))}</option>
+        ${match.teamBId !== 'BYE' ? `<option value="${match.teamBId}">${escapeHtml(getEntryDisplayName(match.teamBId, true))}</option>` : ''}
+      `;
+      winnerSelect.value = match.winnerId || '';
+
+      autoEvaluateWinnerPreview();
+      document.getElementById('score-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeScoreModal() {
+      document.getElementById('score-modal').classList.add('hidden');
+    }
+
+    function autoEvaluateWinnerPreview() {
+      const matchId = document.getElementById('score-modal-match-id').value;
+      const match = state.matches.find(m => m.id === matchId);
+      if (!match) return;
+
+      const s1a = parseInt(document.getElementById('score-a-s1').value, 10) || 0;
+      const s1b = parseInt(document.getElementById('score-b-s1').value, 10) || 0;
+      const s2a = parseInt(document.getElementById('score-a-s2').value, 10) || 0;
+      const s2b = parseInt(document.getElementById('score-b-s2').value, 10) || 0;
+      const s3a = parseInt(document.getElementById('score-a-s3').value, 10) || 0;
+      const s3b = parseInt(document.getElementById('score-b-s3').value, 10) || 0;
+
+      const isBestOf3 = Number(state.settings.bestOf) === 3;
+      const banner = document.getElementById('set3-status-banner');
+      const statusText = document.getElementById('set3-status-text');
+      const statusPill = document.getElementById('set3-status-pill');
+      const a3Input = document.getElementById('score-a-s3');
+      const b3Input = document.getElementById('score-b-s3');
+
+      let setsA = 0;
+      let setsB = 0;
+      if (s1a > s1b) setsA++;
+      else if (s1b > s1a) setsB++;
+
+      if (isBestOf3) {
+        if (s2a > s2b) setsA++;
+        else if (s2b > s2a) setsB++;
+
+        if (setsA === 2 || setsB === 2) {
+          a3Input.disabled = true;
+          b3Input.disabled = true;
+          a3Input.value = 0;
+          b3Input.value = 0;
+          banner.className = 'rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-between bg-court-50 text-court-900 border border-court-200';
+          statusText.textContent = '2–0 Straight Sets Win! 3rd Game Cancelled.';
+          statusPill.className = 'px-2 py-0.5 rounded-full text-[10px] uppercase bg-court-600 text-white';
+          statusPill.textContent = 'Set 3 Cancelled';
+        } else if (setsA === 1 && setsB === 1) {
+          a3Input.disabled = false;
+          b3Input.disabled = false;
+          if (s3a > s3b) setsA++;
+          else if (s3b > s3a) setsB++;
+          banner.className = 'rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-between bg-amber-50 text-amber-900 border border-amber-300';
+          statusText.textContent = '1–1 Split! 3rd Game Decides the Winner (15 pts, cap 21).';
+          statusPill.className = 'px-2 py-0.5 rounded-full text-[10px] uppercase bg-amber-500 text-slate-950';
+          statusPill.textContent = 'Set 3 Decider';
+        } else {
+          a3Input.disabled = false;
+          b3Input.disabled = false;
+          banner.className = 'rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-between bg-slate-100 text-slate-700 border border-slate-200';
+          statusText.textContent = `Best of 3 Sets • ${state.settings.pointsPerSet} Pts (Extendable to ${state.settings.capPoints} on Tie)`;
+          statusPill.className = 'px-2 py-0.5 rounded-full text-[10px] uppercase bg-slate-200 text-slate-700';
+          statusPill.textContent = 'In Progress';
+        }
+      }
+
+      const winnerSelect = document.getElementById('score-modal-winner');
+      if (setsA > setsB && (setsA >= 2 || !isBestOf3)) {
+        winnerSelect.value = match.teamAId;
+      } else if (setsB > setsA && (setsB >= 2 || !isBestOf3)) {
+        winnerSelect.value = match.teamBId;
+      }
+    }
+
+    async function saveMatchScore(markCompleted) {
+      const matchId = document.getElementById('score-modal-match-id').value;
+      const match = state.matches.find(m => m.id === matchId);
+      if (!match) return;
+
+      const s1a = parseInt(document.getElementById('score-a-s1').value, 10) || 0;
+      const s1b = parseInt(document.getElementById('score-b-s1').value, 10) || 0;
+      const s2a = parseInt(document.getElementById('score-a-s2').value, 10) || 0;
+      const s2b = parseInt(document.getElementById('score-b-s2').value, 10) || 0;
+      const s3a = document.getElementById('score-a-s3').disabled ? 0 : (parseInt(document.getElementById('score-a-s3').value, 10) || 0);
+      const s3b = document.getElementById('score-b-s3').disabled ? 0 : (parseInt(document.getElementById('score-b-s3').value, 10) || 0);
+
+      const updatedScores = {
+        s1: [s1a, s1b],
+        s2: [s2a, s2b],
+        s3: [s3a, s3b]
+      };
+
+      const selectedWinner = document.getElementById('score-modal-winner').value;
+      if (markCompleted && !selectedWinner) {
+        showToast('Please select or complete scores to declare a winner.', 'error');
+        return;
+      }
+
+      const nextStatus = markCompleted ? 'completed' : document.getElementById('score-modal-status').value;
+      const nextWinnerId = markCompleted ? selectedWinner : (selectedWinner || '');
+
+      if (isFirebaseReady && firestoreDb) {
+        const { updateDoc } = window.__FIREBASE_SDK__;
+        await updateDoc(getPublicDocRef('matches', match.id), {
+          scores: updatedScores,
+          status: nextStatus,
+          winnerId: nextWinnerId
+        });
+      } else {
+        match.scores = updatedScores;
+        match.status = nextStatus;
+        match.winnerId = nextWinnerId;
+        updateHeaderAndStats();
+        renderAdminMatches();
+      }
+
+      closeScoreModal();
+      showToast(markCompleted ? 'Match completed & winner announced!' : 'Live score saved.');
+    }
+
+    function openCustomMatchModal(matchId = null) {
+      const modal = document.getElementById('custom-match-modal');
+      const title = document.getElementById('custom-match-modal-title');
+      document.getElementById('custom-match-id').value = matchId || '';
+
+      if (matchId) {
+        const match = state.matches.find(m => m.id === matchId);
+        if (!match) return;
+        title.textContent = 'Customize / Swap Match Pairing';
+        document.getElementById('custom-match-format').value = match.format;
+        document.getElementById('custom-match-category').value = match.category;
+        document.getElementById('custom-match-round').value = match.round;
+        document.getElementById('custom-match-court').value = match.court || 'Court 1';
+        populateCustomMatchPlayerOptions(match.teamAId, match.teamBId);
+      } else {
+        title.textContent = 'Create Custom Match';
+        document.getElementById('custom-match-round').value = 1;
+        document.getElementById('custom-match-court').value = 'Court 1';
+        populateCustomMatchPlayerOptions();
+      }
+
+      modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeCustomMatchModal() {
+      document.getElementById('custom-match-modal').classList.add('hidden');
+    }
+
+    function populateCustomMatchPlayerOptions(selectedA = '', selectedB = '') {
+      const fmt = document.getElementById('custom-match-format').value;
+      const cat = document.getElementById('custom-match-category').value;
+
+      const eligible = state.entries.filter(e => e.format === fmt && e.category === cat);
+      const optionsHtml = eligible.map(e =>
+        `<option value="${e.id}">${escapeHtml(getEntryDisplayName(e.id, true))}</option>`
+      ).join('');
+
+      const selA = document.getElementById('custom-match-team-a');
+      const selB = document.getElementById('custom-match-team-b');
+
+      selA.innerHTML = optionsHtml || `<option value="">No registered entries in this category</option>`;
+      selB.innerHTML = `<option value="BYE">BYE (Auto Advance)</option>` + optionsHtml;
+
+      if (selectedA) selA.value = selectedA;
+      if (selectedB) selB.value = selectedB;
+    }
+
+    async function saveCustomMatch(e) {
+      e.preventDefault();
+      const matchId = document.getElementById('custom-match-id').value;
+      const format = document.getElementById('custom-match-format').value;
+      const category = document.getElementById('custom-match-category').value;
+      const round = parseInt(document.getElementById('custom-match-round').value, 10) || 1;
+      const teamAId = document.getElementById('custom-match-team-a').value;
+      const teamBId = document.getElementById('custom-match-team-b').value || 'BYE';
+      const court = document.getElementById('custom-match-court').value.trim() || 'Court 1';
+
+      if (!teamAId) {
+        showToast('Please select Side A.', 'error');
+        return;
+      }
+      if (teamAId === teamBId) {
+        showToast('Side A and Side B cannot be the same player/team.', 'error');
+        return;
+      }
+
+      const isBye = teamBId === 'BYE';
+
+      if (matchId) {
+        const match = state.matches.find(m => m.id === matchId);
+        if (match) {
+          const patch = {
+            format,
+            category,
+            round,
+            teamAId,
+            teamBId,
+            court,
+            ...(isBye ? { status: 'completed', winnerId: teamAId } : {})
+          };
+          if (isFirebaseReady && firestoreDb) {
+            const { updateDoc } = window.__FIREBASE_SDK__;
+            await updateDoc(getPublicDocRef('matches', match.id), patch);
+          } else {
+            Object.assign(match, patch);
+            updateHeaderAndStats();
+            renderAdminMatches();
+          }
+        }
+        showToast('Match pairing updated!');
+      } else {
+        const newMatch = {
+          id: 'MAT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          round,
+          format,
+          category,
+          court,
+          teamAId,
+          teamBId,
+          scores: { s1: [0, 0], s2: [0, 0], s3: [0, 0] },
+          status: isBye ? 'completed' : 'scheduled',
+          winnerId: isBye ? teamAId : ''
+        };
+        if (isFirebaseReady && firestoreDb) {
+          const { setDoc } = window.__FIREBASE_SDK__;
+          await setDoc(getPublicDocRef('matches', newMatch.id), newMatch);
+        } else {
+          state.matches.push(newMatch);
+          updateHeaderAndStats();
+          renderAdminMatches();
+        }
+        showToast('Custom match created!');
+      }
+
+      closeCustomMatchModal();
+    }
+
+    function populateSettingsForm() {
+      document.getElementById('setting-tournament-name').value = state.settings.tournamentName || '';
+      document.getElementById('setting-points-per-set').value = String(state.settings.pointsPerSet || 15);
+      document.getElementById('setting-cap-points').value = String(state.settings.capPoints || 21);
+      document.getElementById('setting-best-of').value = String(state.settings.bestOf || 3);
+    }
+
+    async function saveTournamentSettings() {
+      const nextSettings = {
+        tournamentName: document.getElementById('setting-tournament-name').value.trim() || 'Starline Championship Open 2026',
+        pointsPerSet: parseInt(document.getElementById('setting-points-per-set').value, 10) || 15,
+        capPoints: parseInt(document.getElementById('setting-cap-points').value, 10) || 21,
+        bestOf: parseInt(document.getElementById('setting-best-of').value, 10) || 3
+      };
+
+      if (isFirebaseReady && firestoreDb) {
+        const { setDoc } = window.__FIREBASE_SDK__;
+        await setDoc(getPublicDocRef('tournament', 'config'), {
+          ...nextSettings,
+          nextPlayerSeq: state.nextPlayerSeq
+        }, { merge: true });
+      } else {
+        state.settings = nextSettings;
+        updateHeaderAndStats();
+      }
+      showToast('Tournament rules & settings saved!');
+    }
+
+    function downloadCsvFile(filename, rows) {
+      const csvContent = rows.map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportRosterCsv() {
+      const headers = ['Player 1 ID', 'Player 1 Name', 'Player 1 Age', 'Player 1 Phone', 'Partner ID', 'Partner Name', 'Partner Age', 'Partner Phone', 'Format', 'Category'];
+      const rows = state.entries.map(e => [
+        e.playerId, e.playerName, e.playerAge, e.playerPhone || '',
+        e.partnerId || '', e.partnerName || '', e.partnerAge || '', e.partnerPhone || '',
+        e.format, e.category
+      ]);
+      downloadCsvFile('starline-academy-players.csv', [headers, ...rows]);
+      showToast('Exported players CSV!');
+    }
+
+    function exportMatchesCsv() {
+      const headers = ['Match ID', 'Round', 'Format', 'Category', 'Court', 'Side A', 'Side B', 'Set 1', 'Set 2', 'Set 3', 'Status', 'Winner'];
+      const rows = state.matches.map(m => {
+        const s = m.scores || { s1: [0, 0], s2: [0, 0], s3: [0, 0] };
+        return [
+          m.id, m.round, m.format, m.category, m.court,
+          getEntryDisplayName(m.teamAId, true),
+          getEntryDisplayName(m.teamBId, true),
+          `${s.s1[0]}-${s.s1[1]}`,
+          `${s.s2[0]}-${s.s2[1]}`,
+          `${s.s3[0]}-${s.s3[1]}`,
+          m.status,
+          m.winnerId ? getEntryDisplayName(m.winnerId, true) : ''
+        ];
+      });
+      downloadCsvFile('starline-academy-results.csv', [headers, ...rows]);
+      showToast('Exported match results CSV!');
+    }
+
+    function getRegistrationUrl() {
+      const url = new URL(window.location.href);
+      url.searchParams.set('register', 'true');
+      return url.toString();
+    }
+
+    function openQrModal() {
+      const modal = document.getElementById('qr-modal');
+      const container = document.getElementById('qrcode-container');
+      const urlText = document.getElementById('qr-url-display');
+      const regUrl = getRegistrationUrl();
+
+      urlText.textContent = regUrl;
+      container.innerHTML = '';
+
+      if (window.QRCode) {
+        qrCodeInstance = new QRCode(container, {
+          text: regUrl,
+          width: 210,
+          height: 210,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      }
+
+      modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeQrModal() {
+      document.getElementById('qr-modal').classList.add('hidden');
+    }
+
+    function downloadQrImage() {
+      const canvas = document.querySelector('#qrcode-container canvas');
+      if (!canvas) {
+        showToast('QR image not ready yet.', 'error');
+        return;
+      }
+      const link = document.createElement('a');
+      link.download = 'starline-academy-registration-qr.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('QR Poster PNG downloaded!');
+    }
+
+    function copyQrLink() {
+      const regUrl = getRegistrationUrl();
+      const tempInput = document.createElement('input');
+      tempInput.value = regUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('Registration link copied to clipboard!');
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-message').textContent = message;
+      confirmCallback = onConfirm;
+      const actionBtn = document.getElementById('confirm-modal-action-btn');
+      actionBtn.onclick = () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirmModal();
+      };
+      document.getElementById('confirm-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'info'
+        ? 'bg-slate-800 text-white'
+        : 'bg-court-700 text-white';
+
+      toast.className = `${bgClass} px-4 py-3 rounded-2xl shadow-lg text-xs font-bold flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
